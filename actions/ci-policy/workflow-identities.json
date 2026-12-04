@@ -90,7 +90,7 @@
     "jobs": {
       "identity": "并发组标识",
       "plan": "前端检查计划",
-      "shard": "前端分片 ${{ matrix.index }}",
+      "shard": "前端分片",
       "frontend": "前端检查"
     }
   },
