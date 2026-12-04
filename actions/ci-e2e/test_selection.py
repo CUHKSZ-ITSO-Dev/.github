@@ -124,5 +124,22 @@ class UniAuthSelectionTest(unittest.TestCase):
                       paths + ['uniauth-vite/src/new.ts'], [], 'pnpm run check', self.workspace))
 
 
+class ShardPlanTest(unittest.TestCase):
+    def test_full_run_uses_requested_shards_within_cap(self):
+        from selection import shard_count
+        self.assertEqual(shard_count([], 1), 1)
+        self.assertEqual(shard_count([], 2), 2)
+        self.assertEqual(shard_count([], 4), 4)
+
+    def test_selected_tests_stay_on_one_shard(self):
+        from selection import shard_count
+        self.assertEqual(shard_count(['playwright/a.spec.ts'], 4), 1)
+
+    def test_invalid_shard_count_fails_closed(self):
+        from selection import shard_count
+        for requested in [0, 5, -1]:
+            with self.assertRaises(ValueError):
+                shard_count([], requested)
+
 if __name__ == '__main__':
     unittest.main()

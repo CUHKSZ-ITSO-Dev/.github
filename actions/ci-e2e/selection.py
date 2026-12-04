@@ -75,6 +75,18 @@ def selected_command(repository, reliable, files, tests, command, workspace):
     return command
 
 
+MAX_SHARDS = 4
+
+
+def shard_count(tests, requested):
+    """全量执行按配置分片；定向选择的用例集中在单片，避免小用例集空转和分片空执行。"""
+    if not 1 <= requested <= MAX_SHARDS:
+        raise ValueError(f'分片数必须位于 1 到 {MAX_SHARDS}：{requested}')
+    if tests:
+        return 1
+    return requested
+
+
 def main():
     repository = os.environ['GITHUB_REPOSITORY']
     config_name = 'uniauth.json' if repository.casefold() == 'cuhksz-itso-dev/uniauth' else 'ui.json'
@@ -95,6 +107,11 @@ def main():
         output.write('dependencies-required=' + str(not ci_without_dependencies).lower() + '\n')
         output.write('browser-required=' + str(not ci_without_dependencies and (needs_browser or legacy_uniauth)).lower() + '\n')
         output.write(f'command<<{delimiter}\n{command.rstrip()}\n{delimiter}\n')
+        count = shard_count(tests, int(os.environ.get('TEST_SHARDS') or '1'))
+        output.write('selection=' + ('selected' if tests else 'full') + '\n')
+        output.write(f'shard-count={count}\n')
+        matrix = {'include': [{'index': index} for index in range(1, count + 1)]}
+        output.write('shard-matrix=' + json.dumps(matrix, separators=(',', ':')) + '\n')
     print(reason)
     with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
         summary.write('### 浏览器用例选择\n\n' + reason.replace('\n', ' ') + '\n\n')

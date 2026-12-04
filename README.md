@@ -14,7 +14,7 @@
 | `.github/workflows/golangci-lint.yml` | 统一 Go 静态检查，支持 LFS、CGO、子目录模块和 glob 变更过滤。 | `Chat`、`open-platform`、`UniAuth` |
 | `.github/workflows/go-test.yml` | 原 Actions 执行 Go Test，支持变更闭包定向与分片并发，三个业务仓库仅在磁盘不足时回退 DevPortal。 | `Chat`、`open-platform`、`UniAuth`、`Doubao-Speech-Service` |
 | `.github/workflows/frontend-suite.yml` | 组合 Lint 与 Chromium、Firefox、WebKit 四项并行检查，业务入口无需参数。 | `UI` |
-| `.github/workflows/frontend-check.yml` | 统一前端检查，支持 Node、pnpm/npm、缓存、Playwright、glob 变更过滤和自定义检查命令。 | `UI`、`UniAuth`、`Gateway` |
+| `.github/workflows/frontend-check.yml` | 统一前端检查，支持 Node、pnpm/npm、缓存、Playwright、glob 变更过滤和自定义检查命令；全量浏览器检查可按集中配置分片并发。 | `UI`、`UniAuth`、`Gateway` |
 | `.github/workflows/python-uv-check.yml` | 统一 Python uv 检查，支持 uv 安装依赖、路径过滤、环境变量注入和自定义检查命令。 | `WebSearch`、`doc-intelligence` |
 | `.github/workflows/python-uv-redis-rabbitmq-check.yml` | 统一带 Redis / RabbitMQ 服务的 Python uv 集成检查。 | `doc-intelligence` |
 | `.github/workflows/migration-check.yml` | 统一 PostgreSQL / SQL Server 迁移检查，默认保护历史迁移不可修改或删除。 | `Chat`、`open-platform`、`UniAuth` |
@@ -96,7 +96,7 @@ UI 的前端入口无 `with` 参数，仅调用 `frontend-suite.yml`；组合层
 
 UI 的三个浏览器在 PR 上按下文的已核验映射选择用例，其他变更和事件保持全量。UniAuth 复用同一范围识别与用例选择器，在原有单个前端检查中执行 Chromium、Firefox；可靠 PR 文件列表传给 manifest 的 `check:ci`，按输入及依赖链选择完整阶段。普通文档只跑命中的静态门禁，不构建或安装浏览器；CI 入口由专用策略与 actionlint 检查承担。源码运行完整静态与构建，自动配额列表的已核验页面映射运行真实页面、刷新周期回归和设计系统冒烟；独立 spec 可定向选择。未知源码、共享组件/夹具、依赖、证据不足、旧分支缺少 CI 模式或选中用例不存在均保留完整命令。旧分支仍安装两引擎，避免其混合浏览器命令缺依赖。
 
-浏览器环境由集中配置的 `playwright-image` 指定带 digest 的官方 Playwright noble 镜像，预装浏览器和系统依赖；Lint 及其他仓库默认保持 runner 原生执行。容器复用 runner 已安装的 Node、pnpm 和工作区依赖，不另装一套工具，不挂载凭据，使用独立 HOME；镜像与项目实际 `@playwright/test` 版本不匹配时直接失败，升级依赖时同步更新本仓库的镜像版本和 digest。通过 CLI 固定两个 worker，并禁止 focused tests；不启用分片，不改变已有重试设置；用例选择不改变浏览器覆盖。测试 JSON、失败 trace 和环境耗时保留七天。
+浏览器环境由集中配置的 `playwright-image` 指定带 digest 的官方 Playwright noble 镜像，预装浏览器和系统依赖；Lint 及其他仓库默认保持 runner 原生执行。容器复用 runner 已安装的 Node、pnpm 和工作区依赖，不另装一套工具，不挂载凭据，使用独立 HOME；镜像与项目实际 `@playwright/test` 版本不匹配时直接失败，升级依赖时同步更新本仓库的镜像版本和 digest。通过 CLI 固定两个 worker，并禁止 focused tests，不改变已有重试设置；用例选择不改变浏览器覆盖。UI 三个浏览器的全量 E2E 按集中配置的 `test-shards` 分片并发（当前每浏览器 2 片，上限 4 片，非浏览器与未配置仓库保持单片）；定向选择始终回退单片，避免小用例集跨片空转。分片只在集中命令尾部追加 `--shard` 参数，命令与其余执行语义不变；分片并发组包含 `matrix.index`，并行分片互不取消，矩阵收缩时旧运行的多余分片可能继续空跑，属已接受的少量浪费。每个分片校验 JSON 报告非空，空执行不能视为通过。测试 JSON 报告与环境耗时保留七天；完整 trace、HTML 报告等失败证据仅在检查失败时上传并保留七天，成功运行不再保存大体积制品。
 
 `前端浏览器基准` 工作流在本仓库手动运行，对同一个 UI 提交 SHA 比较三浏览器的一、两个 worker，关闭重试并核对完整用例身份、预期结果、跳过状态和首次执行结果；缺失报告、空执行、失败、flaky 或覆盖差异均失败。业务代码只检出到临时 runner，不写入业务仓库。工作流使用现有 `ITSO_AUTOMATION_TOKEN` 只读检出私有 UI 仓库，检出后移除 Git 凭据；运行前确保该 token 仍有读取权限。调整镜像或并行度前执行此基准，不用耗时改善替代覆盖核对。共享组件、页面和浏览器行为仍按各业务仓库自己的 E2E 契约验证，不能只凭文件路径推断所有使用方都已覆盖；新增定向映射须核对实际调用方和运行时断言。
 
@@ -131,7 +131,7 @@ DevPortal Go Test 使用每任务独立、有容量限制的临时缓存，避�
 
 目前 UI 源码定向映射仅覆盖公告预览页自身及其单测；独立 E2E 文件变更还会执行产品路由、校园入口和主题冒烟。公告共享组件同时用于生产弹窗和历史页，现有冒烟将公告状态置为无新公告，不能证明激活后的生产行为，因此修改这些共享组件仍执行全量。路由、store、全局样式、依赖、构建配置和未映射模块也执行全量。新增映射先核验用例确实激活相关行为，不能以 import 图、URL 或文件名相似替代证据。选中用例在旧分支上不存在时回退全量，不使用 `--pass-with-no-tests`。
 
-新机制不改已有 workflow/job 的名称和 ID，`workflow-identities.json` 及测试保护这些身份。跳过发生在 job/step 内，保留既有必需检查结果。Go Test 拆分为计划、分片与聚合 job：计划在单个 job 内完成路径过滤与包级分片计算，分片 job 按 matrix 并发执行且各自保留磁盘不足回退，聚合 job 沿用原 `Go Test` 名称汇总必需检查结果。
+新机制不改已有 workflow/job 的名称和 ID，`workflow-identities.json` 及测试保护这些身份。跳过发生在 job/step 内，保留既有必需检查结果。Go Test 拆分为计划、分片与聚合 job：计划在单个 job 内完成路径过滤与包级分片计算，分片 job 按 matrix 并发执行且各自保留磁盘不足回退，聚合 job 沿用原 `Go Test` 名称汇总必需检查结果。前端检查同样拆分为计划、分片与聚合 job：计划完成路径过滤、用例选择与分片数计算，分片 job 按 matrix 并发执行，聚合 job 沿用原 `前端检查` 名称汇总必需检查结果。
 
 仓库可把 `go-test` 的 `single-runner` 置为 true，将全部分片合并为一个 matrix 项（检查按实际范围显示为「Go Test 定向」或「Go Test 全量」，检查列表由 N+2 条收敛为 3 条），由 `go-test-hosted/shards.py` 在同一 job 内并行执行各组：每组检出独立 `git worktree` 并以 `GO_TEST_GROUP_INDEX` 区分，prepare-command 逐组执行且其写入的 `$GITHUB_ENV` 仅作用于本组。需要数据库隔离的仓库应在 prepare-command 中按该变量派生库名（UniAuth 以 `_g<index>` 为后缀）；未派生且组间存在共享外部状态的仓库不得开启。使用 Git LFS 的仓库暂不适用，worktree 不携带 LFS 内容。非磁盘失败的回退步如实报告 `--- FAIL` 测试名而非笼统提示；磁盘不足但仓库未启用 DevPortal 回退时单独报错。公共仓库只能控制调用后的执行范围：业务入口若在 `on.paths` 中漏列文件，共享流程无法补启动该 workflow；doc-intelligence 的现有入口仍存在这一上游限制，需在业务仓库单独维护。Docker 的调用方若要缩小范围，也须按自己的 context 明确传参；本次不推测私有业务构建输入。
 

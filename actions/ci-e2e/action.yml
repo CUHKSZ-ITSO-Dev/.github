@@ -13,6 +13,9 @@ inputs:
   command:
     required: true
     description: 原始完整命令
+  test-shards:
+    default: '1'
+    description: 全量执行时的浏览器分片数上限，定向选择始终回退单片
 outputs:
   dependencies-required:
     description: 是否需要安装工具链与依赖
@@ -23,6 +26,15 @@ outputs:
   command:
     description: 最终检查命令
     value: ${{ steps.select.outputs.command }}
+  selection:
+    description: full 或 selected，是否存在已核验的定向选择
+    value: ${{ steps.select.outputs.selection }}
+  shard-count:
+    description: 实际分片数
+    value: ${{ steps.select.outputs.shard-count }}
+  shard-matrix:
+    description: 分片 matrix JSON
+    value: ${{ steps.select.outputs.shard-matrix }}
 runs:
   using: composite
   steps:
@@ -33,4 +45,5 @@ runs:
         RELIABLE: ${{ inputs.reliable }}
         FILES_JSON: ${{ inputs.files }}
         CHECK_COMMAND: ${{ inputs.command }}
+        TEST_SHARDS: ${{ inputs.test-shards }}
       run: python3 "$GITHUB_ACTION_PATH/selection.py"
