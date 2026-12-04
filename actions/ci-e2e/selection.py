@@ -7,10 +7,16 @@ import shlex
 from uuid import uuid4
 
 
+UI_REPOSITORY = 'cuhksz-itso-dev/ui'
+UI_BROWSER_TEST = r'playwright/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.spec\.ts'
+UI_UNIT_TEST = r'src/.+\.test\.tsx?'
+UI_NO_CHECK = "echo '该改动无需执行 UI 静态检查或单测。'"
+
+
 def select(event, repository, profile, reliable, files, config, workspace):
     if event != 'pull_request' or not reliable:
         return [], '非 PR 或变更证据不足：全量 E2E'
-    expected_repository = config.get('repository', 'cuhksz-itso-dev/ui').casefold()
+    expected_repository = config.get('repository', UI_REPOSITORY).casefold()
     profiles = config.get('profiles', ('chromium', 'firefox', 'webkit'))
     if repository.casefold() != expected_repository or profile not in profiles:
         return [], '未配置经过验证的映射：全量 E2E'
@@ -30,7 +36,7 @@ def select(event, repository, profile, reliable, files, config, workspace):
                 tests.update(group['tests'])
                 groups.add(group['name'])
                 matched = True
-        if re.fullmatch(config.get('test-pattern', r'playwright/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.spec\.ts'), path):
+        if re.fullmatch(config.get('test-pattern', UI_BROWSER_TEST), path):
             tests.add(path)
             matched = True
         if not matched:
@@ -59,7 +65,48 @@ def browser_required(event, repository, reliable, files):
                 event == 'pull_request' and reliable and files and all(map(static_only, files)))
 
 
-def selected_command(repository, reliable, files, tests, command, workspace):
+def ui_unit_command(files, command, workspace, config):
+    if not files:
+        return command
+    related = set()
+    static = False
+    content_paths = tuple(config['unit-content-paths'])
+    for path in files:
+        if path.startswith(content_paths):
+            related.add(config['unit-content-test'])
+        elif path.endswith('.md') and not path.startswith(('src/', 'public/')):
+            continue
+        elif path.startswith('.github/workflows/') or re.fullmatch(UI_BROWSER_TEST, path):
+            continue
+        elif re.fullmatch(UI_UNIT_TEST, path):
+            if (workspace / path).is_file():
+                related.add(path)
+        elif path.startswith('src/') and not path.startswith('src/test/') and not path.endswith('.d.ts'):
+            static = True
+            related.add(path)
+            related.update(config['unit-dependencies'].get(path, ()))
+        else:
+            return command
+
+    if any(not (workspace / path).is_file() for path in related):
+        return command
+    if not related:
+        return UI_NO_CHECK
+    unit = 'pnpm exec vitest related --run --passWithNoTests ' + shlex.join(
+        './' + path for path in sorted(related)
+    )
+    if not static:
+        return unit
+    lines = command.rstrip().splitlines()
+    if lines.count('pnpm run test') != 1:
+        return command
+    lines[lines.index('pnpm run test')] = unit
+    return '\n'.join(lines)
+
+
+def selected_command(repository, reliable, files, tests, command, workspace, profile='', config=None):
+    if repository.casefold() == UI_REPOSITORY and reliable and profile == 'lint':
+        return ui_unit_command(files, command, workspace, config)
     if repository.casefold() == 'cuhksz-itso-dev/uniauth':
         package = workspace / 'uniauth-vite/package.json'
         # Older branches have no CI mode; preserve their full command.
@@ -98,8 +145,9 @@ def main():
     files = json.loads(os.environ['FILES_JSON'])
     reliable = os.environ['RELIABLE'] == 'true' and os.environ['GITHUB_EVENT_NAME'] == 'pull_request'
     command = selected_command(repository, reliable, files, tests, os.environ['CHECK_COMMAND'],
-                               Path(os.environ['GITHUB_WORKSPACE']))
+                               Path(os.environ['GITHUB_WORKSPACE']), os.environ['PROFILE'], config)
     ci_without_dependencies = reliable and repository.casefold() == 'cuhksz-itso-dev/uniauth' and ci_only(files) and command.startswith("echo 'CI 入口")
+    ci_without_dependencies = ci_without_dependencies or command == UI_NO_CHECK
     needs_browser = browser_required(os.environ['GITHUB_EVENT_NAME'], repository, reliable, files)
     legacy_uniauth = repository.casefold() == 'cuhksz-itso-dev/uniauth' and not command.endswith('pnpm run check:ci')
     delimiter = 'command_' + uuid4().hex

@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from selection import select, browser_required
+from selection import UI_NO_CHECK, browser_required, select, selected_command
 
 
 class SelectionTest(unittest.TestCase):
@@ -122,6 +122,51 @@ class UniAuthSelectionTest(unittest.TestCase):
         self.assertEqual(selected_command('CUHKSZ-ITSO-Dev/UniAuth', False, paths, [], 'pnpm run check', self.workspace), 'pnpm run check')
         self.assertIn('UNIAUTH_CHECK_PATHS_JSON=', selected_command('CUHKSZ-ITSO-Dev/UniAuth', True,
                       paths + ['uniauth-vite/src/new.ts'], [], 'pnpm run check', self.workspace))
+
+
+class UIUnitSelectionTest(unittest.TestCase):
+    full = 'pnpm run lint\npnpm run i18n:check\npnpm run test\npnpm run build\n'
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.workspace = Path(tmp.name)
+        self.config = json.loads(Path(__file__).with_name('ui.json').read_text())
+        for path in [*self.config['unit-dependencies'], self.config['unit-content-test'],
+                     *(file for files in self.config['unit-dependencies'].values() for file in files)]:
+            file = self.workspace / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.touch()
+
+    def command(self, *files, reliable=True, profile='lint', full=None):
+        return selected_command('CUHKSZ-ITSO-Dev/UI', reliable, files, [], full or self.full,
+                                self.workspace, profile, self.config)
+
+    def test_about_and_theme_guards_run_with_original_static_gates(self):
+        for path, dependencies in self.config['unit-dependencies'].items():
+            with self.subTest(path=path):
+                lint, i18n, unit, build = self.command(path).splitlines()
+                self.assertEqual((lint, i18n, build), ('pnpm run lint', 'pnpm run i18n:check', 'pnpm run build'))
+                for dependency in (path, *dependencies):
+                    self.assertIn('./' + dependency, unit)
+
+    def test_content_test_only_and_maintenance_docs_skip(self):
+        for prefix in self.config['unit-content-paths']:
+            command = self.command(prefix + 'chapter.md', 'README.md')
+            self.assertEqual(command, 'pnpm exec vitest related --run --passWithNoTests ./src/manual/manualContent.test.ts')
+        self.assertEqual(self.command('README.md', 'playwright/new.spec.ts'), UI_NO_CHECK)
+
+    def test_changed_test_runs_without_other_stages(self):
+        command = self.command('src/pages/AboutPage.test.tsx')
+        self.assertTrue(command.endswith(' ./src/pages/AboutPage.test.tsx'))
+        self.assertNotIn('pnpm run build', command)
+
+    def test_unknown_deleted_or_unreliable_changes_use_original_command(self):
+        for path in ('pnpm-lock.yaml', 'src/test/setup.ts', 'src/deleted.ts', 'src/global.d.ts'):
+            self.assertEqual(self.command(path), self.full)
+        self.assertEqual(self.command('src/tailwind.css', reliable=False), self.full)
+        self.assertEqual(self.command('src/tailwind.css', profile='legacy-chromium'), self.full)
+        self.assertEqual(self.command('src/tailwind.css', full='original command'), 'original command')
 
 
 class ShardPlanTest(unittest.TestCase):

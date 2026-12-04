@@ -155,15 +155,17 @@ class PolicyTest(unittest.TestCase):
             self.assertEqual(result['node-version'], '24')
             self.assertEqual(result['pnpm-version'], '12.2.1')
             self.assertEqual(result['ignored-paths'], '**/*.md\n.github/workflows/**\n')
-            self.assertEqual(result['always-run-paths'], '')
             self.assertTrue(result['skip-draft-pr'])
             if profile == 'lint':
+                self.assertEqual(result['always-run-paths'].splitlines(),
+                                 ['docs/manual/**', 'docs/open-platform/**', 'docs/resources/**'])
                 self.assertEqual(result['check-command'].splitlines(),
                                  ['pnpm run lint', 'pnpm run i18n:check',
                                   'pnpm run test', 'pnpm run build'])
                 self.assertEqual(result['playwright-browsers'], '')
                 self.assertEqual(result['playwright-image'], '')
             else:
+                self.assertEqual(result['always-run-paths'], '')
                 self.assertEqual(result['playwright-browsers'], profile)
                 self.assertRegex(result['playwright-image'], r'^mcr\.microsoft\.com/playwright:v1\.62\.1-noble@sha256:[0-9a-f]{64}$')
                 self.assertEqual(result['check-command'].strip(),
