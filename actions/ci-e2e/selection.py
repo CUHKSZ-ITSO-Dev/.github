@@ -92,15 +92,13 @@ def ui_unit_command(files, command, workspace, config):
         return command
     if not related:
         return UI_NO_CHECK
-    unit = 'pnpm exec vitest related --run --passWithNoTests ' + shlex.join(
-        './' + path for path in sorted(related)
-    )
+    paths = shlex.join('./' + path for path in sorted(related))
     if not static:
-        return unit
+        return 'pnpm run test ' + paths
     lines = command.rstrip().splitlines()
     if lines.count('pnpm run test') != 1:
         return command
-    lines[lines.index('pnpm run test')] = unit
+    lines[lines.index('pnpm run test')] = 'pnpm exec vitest related --run --passWithNoTests ' + paths
     return '\n'.join(lines)
 
 

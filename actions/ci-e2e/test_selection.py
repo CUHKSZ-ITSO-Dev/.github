@@ -153,7 +153,7 @@ class UIUnitSelectionTest(unittest.TestCase):
     def test_content_test_only_and_maintenance_docs_skip(self):
         for prefix in self.config['unit-content-paths']:
             command = self.command(prefix + 'chapter.md', 'README.md')
-            self.assertEqual(command, 'pnpm exec vitest related --run --passWithNoTests ./src/manual/manualContent.test.ts')
+            self.assertEqual(command, 'pnpm run test ./src/manual/manualContent.test.ts')
         self.assertEqual(self.command('README.md', 'playwright/new.spec.ts'), UI_NO_CHECK)
 
     def test_changed_test_runs_without_other_stages(self):
