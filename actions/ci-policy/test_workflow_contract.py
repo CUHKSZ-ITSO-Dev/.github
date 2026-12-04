@@ -47,23 +47,48 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("if: github.event_name == 'pull_request' && inputs.push == false && inputs.checkout-ref == ''", source)
         self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' && inputs.push == false }}", source)
 
-    def test_browser_evidence_covers_host_and_container_failure_paths(self):
+    def test_frontend_sharded_evidence_is_split_and_bounded(self):
         source = (ROOT / '.github/workflows/frontend-check.yml').read_text()
-        block = source.split('      - name: 保存浏览器测试证据\n', 1)[1].split('      - name:', 1)[0]
-        predicate = re.search(r'^        if: (.+)$', block, re.M).group(1)
-        for run, browsers, image, expected in [('true', 'chromium', '', True),
-                                               ('true', '', 'image@sha256:hash', True),
-                                               ('false', 'chromium', '', False),
-                                               ('true', '', '', False)]:
-            expression = predicate.replace('always()', 'True')
-            for name, value in [('run', run), ('playwright-browsers', browsers), ('playwright-image', image)]:
-                expression = expression.replace('steps.plan.outputs.run' if name == 'run' else 'steps.policy.outputs.' + name, repr(value))
-            expression = expression.replace('&&', ' and ').replace('||', ' or ')
-            self.assertEqual(eval(expression, {'__builtins__': {}}, {}), expected)
-        self.assertGreater(source.index('      - name: 保存浏览器测试证据'), source.index('      - name: 执行前端检查'))
-        self.assertGreater(source.index('      - name: 保存浏览器测试证据'), source.index('      - name: 在预装浏览器环境执行完整检查'))
-        self.assertIn('/.playwright/results', block)
-        self.assertIn('include-hidden-files: true', block)
+        report_at = source.index('      - name: 保存浏览器测试报告')
+        evidence_at = source.index('      - name: 保存浏览器失败证据')
+        # 证据上传发生在两条执行路径之后，报告先于失败证据。
+        self.assertGreater(report_at, source.index('      - name: 执行前端检查'))
+        self.assertGreater(report_at, source.index('      - name: 在预装浏览器环境执行完整检查'))
+        self.assertGreater(evidence_at, report_at)
+        report = source.split('      - name: 保存浏览器测试报告\n', 1)[1].split('      - name:', 1)[0]
+        evidence = source.split('      - name: 保存浏览器失败证据\n', 1)[1].split('      - name:', 1)[0]
+        # 成功只保留小型 JSON 报告；完整 trace 证据只在失败时上传。
+        self.assertIn('test-results/results.json', report)
+        self.assertNotIn('playwright-report', report)
+        self.assertNotIn('include-hidden-files', report)
+        self.assertIn('failure()', evidence)
+        self.assertIn('/.playwright/results', evidence)
+        self.assertIn('include-hidden-files: true', evidence)
+        # 并行分片共用同名制品会冲突，制品名必须带分片序号；取消的运行不上传部分结果。
+        for block in [report, evidence]:
+            self.assertIn('${{ matrix.index }}', block)
+            self.assertIn('!cancelled()', block)
+            predicate = re.search(r'^        if: (.+)$', block, re.M).group(1)
+            for browsers, image, expected in [('chromium', '', True), ('', 'image@sha256:hash', True), ('', '', False)]:
+                expression = predicate.replace('always()', 'True').replace('!cancelled()', 'True').replace('failure()', 'True')
+                for name, value in [('playwright-browsers', browsers), ('playwright-image', image)]:
+                    expression = expression.replace('steps.policy.outputs.' + name, repr(value))
+                expression = expression.replace('&&', ' and ').replace('||', ' or ')
+                self.assertEqual(eval(expression, {'__builtins__': {}}, {}), expected)
+
+    def test_frontend_shard_concurrency_and_command_are_matrix_aware(self):
+        source = (ROOT / '.github/workflows/frontend-check.yml').read_text()
+        # 分片并发组缺少 matrix.index 时并行分片会互相取消。
+        self.assertIn('-shard-${{ matrix.index }}', source)
+        self.assertIn('matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}', source)
+        # 分片序号只能通过集中命令尾部的 --shard 注入，且只在多片时追加。
+        self.assertIn("--shard={0}/{1}", source)
+        self.assertIn("needs.plan.outputs.shard-count != '1'", source)
+        # 空执行防护在两条执行路径之后、制品上传之前。
+        coverage_at = source.index('      - name: 校验分片执行覆盖')
+        self.assertGreater(coverage_at, source.index('      - name: 执行前端检查'))
+        self.assertGreater(coverage_at, source.index('      - name: 在预装浏览器环境执行完整检查'))
+        self.assertGreater(source.index('      - name: 保存浏览器测试报告'), coverage_at)
 
     def test_always_paths_are_independent_of_and_predicate(self):
         source = (ROOT / 'actions/ci-scope/action.yml').read_text()

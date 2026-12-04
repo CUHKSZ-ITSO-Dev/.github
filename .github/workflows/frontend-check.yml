@@ -81,14 +81,23 @@ jobs:
         with:
           payload: ${{ toJSON(inputs) }}
 
-  frontend:
-    name: 前端检查
+  plan:
+    name: 前端检查计划
     needs: identity
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     concurrency:
       # 同一调用工作流可并行检查多个引擎或配置，只取消同一入参组合的过期任务。
       group: shared-frontend-check-${{ github.repository }}-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ needs.identity.outputs.key }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+      key: ${{ needs.identity.outputs.key }}
+      command: ${{ steps.e2e.outputs.command }}
+      dependencies-required: ${{ steps.e2e.outputs.dependencies-required }}
+      browser-required: ${{ steps.e2e.outputs.browser-required }}
+      shard-count: ${{ steps.e2e.outputs.shard-count || '1' }}
+      matrix: ${{ steps.e2e.outputs.shard-matrix || '{"include":[{"index":1}]}' }}
     steps:
       - name: 读取统一 CI 配置
         id: policy
@@ -97,11 +106,6 @@ jobs:
           kind: frontend-check
           profile: ${{ inputs.check-profile }}
           legacy-inputs: ${{ toJSON(inputs) }}
-
-      - name: 开始资源采样
-        uses: CUHKSZ-ITSO-Dev/.github/actions/ci-resources@main
-        with:
-          phase: start
 
       - name: 判断检查范围
         id: plan
@@ -127,15 +131,47 @@ jobs:
           reliable: ${{ steps.plan.outputs.reliable }}
           files: ${{ steps.plan.outputs.files }}
           command: ${{ steps.policy.outputs.check-command }}
+          test-shards: ${{ steps.policy.outputs.test-shards }}
+
+  shard:
+    name: 前端分片 ${{ matrix.index }}
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    concurrency:
+      # 分片组必须包含 matrix.index：并行分片互不取消，只取代同序号的过期分片。
+      group: shared-frontend-check-${{ github.repository }}-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-shard-${{ matrix.index }}-${{ needs.plan.outputs.key }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    steps:
+      - name: 读取统一 CI 配置
+        id: policy
+        uses: CUHKSZ-ITSO-Dev/.github/actions/ci-policy@main
+        with:
+          kind: frontend-check
+          profile: ${{ inputs.check-profile }}
+          legacy-inputs: ${{ toJSON(inputs) }}
+
+      - name: 开始资源采样
+        uses: CUHKSZ-ITSO-Dev/.github/actions/ci-resources@main
+        with:
+          phase: start
+
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
       - name: 安装 pnpm
-        if: steps.plan.outputs.run == 'true' && steps.e2e.outputs.dependencies-required != 'false' && steps.policy.outputs.package-manager == 'pnpm'
+        if: needs.plan.outputs.dependencies-required != 'false' && steps.policy.outputs.package-manager == 'pnpm'
         uses: pnpm/action-setup@v6.1.0
         with:
           version: ${{ steps.policy.outputs.pnpm-version }}
 
       - name: 安装 Node.js
-        if: steps.plan.outputs.run == 'true' && steps.e2e.outputs.dependencies-required != 'false'
+        if: needs.plan.outputs.dependencies-required != 'false'
         uses: actions/setup-node@v7.1.0
         with:
           node-version: ${{ steps.policy.outputs.node-version }}
@@ -143,33 +179,66 @@ jobs:
           cache-dependency-path: ${{ steps.policy.outputs.cache-dependency-path }}
 
       - name: 安装依赖
-        if: steps.plan.outputs.run == 'true' && steps.e2e.outputs.dependencies-required != 'false'
+        if: needs.plan.outputs.dependencies-required != 'false'
         working-directory: ${{ steps.policy.outputs.working-directory }}
         run: ${{ steps.policy.outputs.install-command }}
 
       - name: 安装 Playwright 浏览器
-        if: steps.plan.outputs.run == 'true' && steps.e2e.outputs.browser-required != 'false' && steps.policy.outputs.playwright-browsers != '' && steps.policy.outputs.playwright-image == ''
+        if: needs.plan.outputs.browser-required != 'false' && steps.policy.outputs.playwright-browsers != '' && steps.policy.outputs.playwright-image == ''
         working-directory: ${{ steps.policy.outputs.working-directory }}
         run: pnpm exec playwright install --with-deps ${{ steps.policy.outputs.playwright-browsers }}
 
       - name: 在预装浏览器环境执行完整检查
-        if: steps.plan.outputs.run == 'true' && steps.policy.outputs.playwright-image != ''
+        if: steps.policy.outputs.playwright-image != ''
         uses: CUHKSZ-ITSO-Dev/.github/actions/frontend-runtime@main
         with:
           image: ${{ steps.policy.outputs.playwright-image }}
           working-directory: ${{ steps.policy.outputs.working-directory }}
-          command: ${{ steps.e2e.outputs.command }}
+          command: ${{ needs.plan.outputs.command }}${{ needs.plan.outputs.shard-count != '1' && format(' --shard={0}/{1}', matrix.index, needs.plan.outputs.shard-count) || '' }}
 
       - name: 执行前端检查
-        if: steps.plan.outputs.run == 'true' && steps.policy.outputs.playwright-image == ''
+        if: steps.policy.outputs.playwright-image == ''
         working-directory: ${{ steps.policy.outputs.working-directory }}
-        run: ${{ steps.e2e.outputs.command }}
+        run: ${{ needs.plan.outputs.command }}${{ needs.plan.outputs.shard-count != '1' && format(' --shard={0}/{1}', matrix.index, needs.plan.outputs.shard-count) || '' }}
 
-      - name: 保存浏览器测试证据
-        if: always() && steps.plan.outputs.run == 'true' && (steps.policy.outputs.playwright-browsers != '' || steps.policy.outputs.playwright-image != '')
+      - name: 校验分片执行覆盖
+        if: success() && steps.policy.outputs.playwright-image != ''
+        shell: bash
+        env:
+          WORKING_DIRECTORY: ${{ steps.policy.outputs.working-directory }}
+        run: |
+          python3 <<'PY'
+          import json
+          import os
+          import sys
+          from pathlib import Path
+          report = Path(os.environ['WORKING_DIRECTORY']) / 'test-results' / 'results.json'
+          if not report.is_file():
+              print('::error::浏览器检查未生成 JSON 报告，无法证明分片执行覆盖。')
+              sys.exit(1)
+          stats = json.loads(report.read_text()).get('stats', {})
+          total = sum(stats.get(key, 0) for key in ('expected', 'unexpected', 'flaky', 'skipped'))
+          if not total:
+              print('::error::分片未执行任何用例，空执行不能视为通过。')
+              sys.exit(1)
+          print(f'分片执行 {total} 条用例。')
+          PY
+
+      - name: 保存浏览器测试报告
+        if: always() && !cancelled() && (steps.policy.outputs.playwright-browsers != '' || steps.policy.outputs.playwright-image != '')
         uses: actions/upload-artifact@v6
         with:
-          name: frontend-${{ inputs.check-profile || inputs.playwright-browsers || 'default' }}
+          name: frontend-${{ inputs.check-profile || inputs.playwright-browsers || 'default' }}-report-${{ matrix.index }}
+          path: |
+            ${{ steps.policy.outputs.working-directory }}/test-results/results.json
+            ${{ steps.policy.outputs.working-directory }}/test-results/runtime.json
+          retention-days: 7
+
+      - name: 保存浏览器失败证据
+        if: failure() && !cancelled() && (steps.policy.outputs.playwright-browsers != '' || steps.policy.outputs.playwright-image != '')
+        uses: actions/upload-artifact@v6
+        with:
+          name: frontend-${{ inputs.check-profile || inputs.playwright-browsers || 'default' }}-evidence-${{ matrix.index }}
           path: |
             ${{ steps.policy.outputs.working-directory }}/test-results
             ${{ steps.policy.outputs.working-directory }}/playwright-report
@@ -177,12 +246,49 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
-      - name: 跳过前端检查
-        if: steps.plan.outputs.run != 'true'
-        run: echo "无需执行前端检查。"
-
       - name: 输出资源采样
         if: always()
         uses: CUHKSZ-ITSO-Dev/.github/actions/ci-resources@main
         with:
           phase: finish
+
+  frontend:
+    name: 前端检查
+    needs: [plan, shard]
+    if: always() && !cancelled()
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    concurrency:
+      group: shared-frontend-check-${{ github.repository }}-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-aggregate-${{ needs.plan.outputs.key }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    steps:
+      - name: 汇总前端检查结果
+        shell: bash
+        env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          PLAN_RUN: ${{ needs.plan.outputs.run }}
+          SHARD_RESULT: ${{ needs.shard.result }}
+        run: |
+          set -euo pipefail
+          if [ "$PLAN_RESULT" = 'cancelled' ] || [ "$SHARD_RESULT" = 'cancelled' ]; then
+            echo "本运行已被更新的运行取代，结论由新运行给出。"
+            exit 0
+          fi
+          if [ "$PLAN_RESULT" != 'success' ]; then
+            echo "::error::前端检查计划未成功：$PLAN_RESULT"
+            exit 1
+          fi
+          if [ "$PLAN_RUN" != 'true' ]; then
+            echo "无需执行前端检查。"
+            exit 0
+          fi
+          if [ "$SHARD_RESULT" != 'success' ]; then
+            echo "::error::前端检查分片未通过，失败详情见各分片任务日志。"
+            {
+              echo "### 前端检查未通过"
+              echo
+              echo "失败详情见各分片任务日志；多分片运行时每个失败分片另有独立错误标注。"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "前端检查全部通过。"

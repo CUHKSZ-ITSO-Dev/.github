@@ -51,6 +51,7 @@
       "predicate-quantifier": "some",
       "install-command": "pnpm install --frozen-lockfile",
       "playwright-browsers": "",
+      "test-shards": 1,
       "check-command": "pnpm run lint",
       "skip-draft-pr": true,
       "playwright-image": ""
@@ -243,14 +244,17 @@
           },
           "chromium": {
             "playwright-browsers": "chromium",
+            "test-shards": 2,
             "check-command": "pnpm run test:e2e --browser=chromium --workers=2 --forbid-only --reporter=line,json\n"
           },
           "firefox": {
             "playwright-browsers": "firefox",
+            "test-shards": 2,
             "check-command": "pnpm run test:e2e --browser=firefox --workers=2 --forbid-only --reporter=line,json\n"
           },
           "webkit": {
             "playwright-browsers": "webkit",
+            "test-shards": 2,
             "check-command": "pnpm run test:e2e --browser=webkit --workers=2 --forbid-only --reporter=line,json\n"
           },
           "legacy-chromium": {
