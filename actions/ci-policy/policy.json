@@ -239,6 +239,7 @@
         "profiles": {
           "lint": {
             "playwright-browsers": "",
+              "always-run-paths": "docs/manual/**\ndocs/open-platform/**\ndocs/resources/**\n",
             "check-command": "pnpm run lint\npnpm run i18n:check\npnpm run test\npnpm run build\n",
             "playwright-image": ""
           },

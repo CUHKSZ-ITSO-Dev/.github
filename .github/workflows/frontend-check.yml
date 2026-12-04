@@ -134,7 +134,7 @@ jobs:
           test-shards: ${{ steps.policy.outputs.test-shards }}
 
   shard:
-    name: 前端分片 ${{ matrix.index }}
+    name: 前端分片
     needs: plan
     if: needs.plan.outputs.run == 'true'
     runs-on: ubuntu-latest

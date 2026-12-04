@@ -4,6 +4,17 @@
     "playwright/product-routes/campus-landing.spec.ts",
     "playwright/theme-toggle.spec.ts"
   ],
+  "unit-content-paths": ["docs/manual/", "docs/open-platform/", "docs/resources/"],
+  "unit-content-test": "src/manual/manualContent.test.ts",
+  "unit-dependencies": {
+    "src/pages/AboutPage.tsx": ["src/pages/AboutPage.test.tsx"],
+    "src/tailwind.css": [
+      "src/lib/fontPolicy.test.ts",
+      "src/test/destructiveTextColor.test.ts",
+      "src/test/themePalette.test.ts"
+    ],
+    "src/components/JobErrorNotice.tsx": ["src/test/destructiveTextColor.test.ts"]
+  },
   "groups": [
     {
       "name": "announcement-preview",
