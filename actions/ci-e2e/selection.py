@@ -151,6 +151,13 @@ def main():
     reliable = os.environ['RELIABLE'] == 'true' and os.environ['GITHUB_EVENT_NAME'] == 'pull_request'
     command = selected_command(repository, reliable, files, tests, os.environ['CHECK_COMMAND'],
                                Path(os.environ['GITHUB_WORKSPACE']))
+    # 核心车道剔除了手册用例,也就失去了它们空转等待提供的 CPU 余量:双 worker 持续满负载时,
+    # 滚动帧率、画布交互这类渲染性能敏感用例在 WebKit 上饥饿超时(首轮实测两片独立失败)。
+    # 全量车道的手册用例天然提供余量,不受影响;核心车道按配置对指定浏览器收窄 worker 数。
+    if lane == 'core':
+        workers = config.get('core-workers', {}).get(os.environ['PROFILE'])
+        if workers:
+            command = re.sub(r'--workers=\d+', f'--workers={workers}', command)
     ci_without_dependencies = reliable and repository.casefold() == 'cuhksz-itso-dev/uniauth' and ci_only(files) and command.startswith("echo 'CI 入口")
     needs_browser = browser_required(os.environ['GITHUB_EVENT_NAME'], repository, reliable, files)
     legacy_uniauth = repository.casefold() == 'cuhksz-itso-dev/uniauth' and not command.endswith('pnpm run check:ci')
