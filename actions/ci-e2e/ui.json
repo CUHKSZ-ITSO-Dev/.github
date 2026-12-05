@@ -1,5 +1,8 @@
 {
   "core-shards": 4,
+  "core-workers": {
+    "webkit": 1
+  },
   "smoke": [
     "playwright/product-routes.spec.ts",
     "playwright/product-routes/campus-landing.spec.ts",

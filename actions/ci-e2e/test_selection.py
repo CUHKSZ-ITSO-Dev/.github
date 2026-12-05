@@ -154,6 +154,37 @@ class UniAuthSelectionTest(unittest.TestCase):
                       paths + ['uniauth-vite/src/new.ts'], [], 'pnpm run check', self.workspace))
 
 
+class CoreLaneWorkersTest(unittest.TestCase):
+    def test_core_lane_narrows_webkit_workers_only(self):
+        import json as j
+        import os
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            for f in ['playwright/chat-a.spec.ts', 'playwright/manual-figures.spec.ts',
+                      'playwright/product-routes.spec.ts', 'playwright/product-routes/campus-landing.spec.ts',
+                      'playwright/theme-toggle.spec.ts']:
+                (ws / f).parent.mkdir(parents=True, exist_ok=True)
+                (ws / f).write_text('x')
+            out = ws / 'out'
+            summ = ws / 'sum'
+            for profile, expect in [('webkit', '--workers=1'), ('chromium', '--workers=2')]:
+                env = dict(os.environ)
+                env.update({'GITHUB_REPOSITORY': 'CUHKSZ-ITSO-Dev/UI', 'GITHUB_EVENT_NAME': 'pull_request',
+                            'PROFILE': profile, 'RELIABLE': 'true', 'FILES_JSON': j.dumps(['src/pages/X.tsx']),
+                            'CHECK_COMMAND': 'pnpm run test:e2e --workers=2 --reporter=line,json',
+                            'TEST_SHARDS': '2', 'GITHUB_WORKSPACE': str(ws),
+                            'GITHUB_OUTPUT': str(out), 'GITHUB_STEP_SUMMARY': str(summ)})
+                out.write_text('')
+                r = subprocess.run(['python3', str(Path(__file__).with_name('selection.py'))],
+                                   env=env, capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                command = out.read_text()
+                self.assertIn(expect, command)
+                self.assertNotIn('--workers=2 ', command.replace(expect, '')[:90].split('pnpm')[-1] if profile == 'webkit' else 'never')
+
+
 class ShardPlanTest(unittest.TestCase):
     def test_full_run_uses_requested_shards_within_cap(self):
         from selection import shard_count
