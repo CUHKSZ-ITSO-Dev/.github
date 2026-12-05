@@ -1,4 +1,5 @@
 {
+  "core-shards": 4,
   "smoke": [
     "playwright/product-routes.spec.ts",
     "playwright/product-routes/campus-landing.spec.ts",
@@ -13,6 +14,28 @@
       ],
       "tests": [
         "playwright/announcement-preview.spec.ts"
+      ]
+    },
+    {
+      "name": "manual-docs",
+      "manual": true,
+      "sources": [
+        "docs/manual/",
+        "docs/open-platform/",
+        "docs/resources/",
+        "src/manual/"
+      ],
+      "tests": [
+        "playwright/manual-a11y.spec.ts",
+        "playwright/manual-figure-a11y.spec.ts",
+        "playwright/manual-figures.spec.ts",
+        "playwright/manual-footer-layout.spec.ts",
+        "playwright/manual-layout.spec.ts",
+        "playwright/manual-no-backend.spec.ts",
+        "playwright/manual-open-platform.spec.ts",
+        "playwright/manual-resources-layout.spec.ts",
+        "playwright/manual-settle-transitions.spec.ts",
+        "playwright/manual-site.spec.ts"
       ]
     }
   ]
