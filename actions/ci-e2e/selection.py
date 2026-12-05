@@ -7,39 +7,87 @@ import shlex
 from uuid import uuid4
 
 
+def matches_group(path, group):
+    """sources 里以 / 结尾的条目按目录前缀匹配,其余按精确路径匹配。"""
+    return any(path.startswith(source) if source.endswith('/') else path == source
+               for source in group['sources'])
+
+
+def manual_related(files, config, prefix):
+    """变更是否触及手册测试的输入面:手册正文、手册解析/示例图代码或手册测试本身。"""
+    for group in config.get('groups', []):
+        if not group.get('manual'):
+            continue
+        for original_path in files:
+            path = original_path.removeprefix(prefix) if prefix else original_path
+            if matches_group(path, group):
+                return True
+    return any(re.fullmatch(config.get('test-pattern', r'playwright/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.spec\.ts'),
+                            original_path.removeprefix(prefix) if prefix else original_path) and
+               (original_path.rsplit('/', 1)[-1].startswith('manual-'))
+               for original_path in files)
+
+
+def core_specs(config, workspace):
+    """工作区内全部非手册浏览器用例,按相对路径排序。"""
+    root = workspace / 'playwright'
+    pattern = re.compile(config.get('manual-test-pattern', r'(?:^|/)manual-[^/]*\.spec\.ts$'))
+    return sorted(path.relative_to(workspace).as_posix()
+                  for path in root.rglob('*.spec.ts')
+                  if not pattern.search(path.relative_to(workspace).as_posix()))
+
+
 def select(event, repository, profile, reliable, files, config, workspace):
-    if event != 'pull_request' or not reliable:
-        return [], '非 PR 或变更证据不足：全量 E2E'
     expected_repository = config.get('repository', 'cuhksz-itso-dev/ui').casefold()
     profiles = config.get('profiles', ('chromium', 'firefox', 'webkit'))
-    if repository.casefold() != expected_repository or profile not in profiles:
-        return [], '未配置经过验证的映射：全量 E2E'
-    if not files:
-        return [], '变更列表为空：全量 E2E'
     prefix = config.get('path-prefix', '')
-    tests = set(config['smoke'])
-    groups = set()
-    for original_path in files:
-        path = original_path.removeprefix(prefix) if prefix else original_path
-        documentation = original_path.endswith('.md') and not (prefix and path.startswith(('src/', 'public/')))
-        if original_path.startswith('.github/workflows/') or documentation or (prefix and original_path == 'AGENTS.md'):
-            continue
-        matched = False
-        for group in config['groups']:
-            if path in group['sources']:
-                tests.update(group['tests'])
-                groups.add(group['name'])
+    is_ui = repository.casefold() == expected_repository and profile in profiles
+    fallback = None
+    if event != 'pull_request' or not reliable:
+        fallback = '非 PR 或变更证据不足:全量 E2E'
+    elif not is_ui:
+        fallback = '未配置经过验证的映射:全量 E2E'
+    elif not files:
+        fallback = '变更列表为空:全量 E2E'
+    if fallback is None:
+        tests = set(config['smoke'])
+        groups = set()
+        for original_path in files:
+            path = original_path.removeprefix(prefix) if prefix else original_path
+            documentation = original_path.endswith('.md') and not (prefix and path.startswith(('src/', 'public/')))
+            matched = False
+            for group in config['groups']:
+                if matches_group(path, group):
+                    tests.update(group['tests'])
+                    groups.add(group['name'])
+                    matched = True
+            if re.fullmatch(config.get('test-pattern', r'playwright/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.spec\.ts'), path):
+                tests.add(path)
                 matched = True
-        if re.fullmatch(config.get('test-pattern', r'playwright/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.spec\.ts'), path):
-            tests.add(path)
-            matched = True
-        if not matched:
-            return [], f'未映射路径 {path!r}：全量 E2E'
-    # Old branches, renamed/deleted tests and incomplete mappings cannot turn
-    # into an empty green run. A missing file means the full suite is required.
-    if any(not (workspace / prefix / path).is_file() for path in tests):
-        return [], '选中用例不存在：全量 E2E'
-    return sorted(tests), '定向 E2E + ' + config.get('smoke-name', '应用壳冒烟') + '：' + ', '.join(sorted(groups) or ['测试文件变更'])
+            if not matched and (original_path.startswith('.github/workflows/') or documentation
+                                or (prefix and original_path == 'AGENTS.md')):
+                continue
+            if not matched:
+                fallback = f'未映射路径 {path!r}'
+                break
+        if fallback is None:
+            # Old branches, renamed/deleted tests and incomplete mappings cannot turn
+            # into an empty green run. A missing file means the full suite is required.
+            if any(not (workspace / prefix / path).is_file() for path in tests):
+                fallback = '选中用例不存在'
+            else:
+                return sorted(tests), '定向 E2E + ' + config.get('smoke-name', '应用壳冒烟') + '：' + ', '.join(sorted(groups) or ['测试文件变更']), 'targeted'
+    # 手册视觉用例约占全量时长六成,且输入面可枚举(手册正文与 src/manual)。
+    # 仅"变更已知但未映射"一种回退进核心车道:选中缺失、证据不足等不确定情形保持真全量;
+    # 未触及手册输入面时按正向清单执行核心套件,触及或非 PR 事件保持真正全量。
+    unmapped = fallback is not None and fallback.startswith('未映射路径')
+    has_manual_lane = any(group.get('manual') for group in config.get('groups', []))
+    if (unmapped and has_manual_lane and event == 'pull_request' and reliable and files and is_ui
+            and not manual_related(files, config, prefix)):
+        core = core_specs(config, workspace)
+        if core:
+            return core, fallback + ':核心 E2E(手册视觉用例不随本轮执行)', 'core'
+    return [], fallback + ':全量 E2E', 'full'
 
 
 def ci_only(files):
@@ -78,12 +126,16 @@ def selected_command(repository, reliable, files, tests, command, workspace):
 MAX_SHARDS = 4
 
 
-def shard_count(tests, requested):
-    """全量执行按配置分片；定向选择的用例集中在单片，避免小用例集空转和分片空执行。"""
+def shard_count(lane, tests, requested, core_requested):
+    """定向小用例集单片执行;核心套件与全量按各自配置分片,避免小用例集空转和分片空执行。"""
     if not 1 <= requested <= MAX_SHARDS:
-        raise ValueError(f'分片数必须位于 1 到 {MAX_SHARDS}：{requested}')
-    if tests:
-        return 1
+        raise ValueError(f'分片数必须位于 1 到 {MAX_SHARDS}:{requested}')
+    if not 1 <= core_requested <= MAX_SHARDS:
+        raise ValueError(f'核心套件分片数必须位于 1 到 {MAX_SHARDS}:{core_requested}')
+    if lane == 'targeted':
+        return 1 if len(tests) <= 4 else 2
+    if lane == 'core':
+        return core_requested
     return requested
 
 
@@ -91,10 +143,10 @@ def main():
     repository = os.environ['GITHUB_REPOSITORY']
     config_name = 'uniauth.json' if repository.casefold() == 'cuhksz-itso-dev/uniauth' else 'ui.json'
     config = json.loads(Path(__file__).with_name(config_name).read_text())
-    tests, reason = select(os.environ['GITHUB_EVENT_NAME'], os.environ['GITHUB_REPOSITORY'],
-                           os.environ['PROFILE'], os.environ['RELIABLE'] == 'true',
-                           json.loads(os.environ['FILES_JSON']), config,
-                           Path(os.environ['GITHUB_WORKSPACE']))
+    tests, reason, lane = select(os.environ['GITHUB_EVENT_NAME'], os.environ['GITHUB_REPOSITORY'],
+                                 os.environ['PROFILE'], os.environ['RELIABLE'] == 'true',
+                                 json.loads(os.environ['FILES_JSON']), config,
+                                 Path(os.environ['GITHUB_WORKSPACE']))
     files = json.loads(os.environ['FILES_JSON'])
     reliable = os.environ['RELIABLE'] == 'true' and os.environ['GITHUB_EVENT_NAME'] == 'pull_request'
     command = selected_command(repository, reliable, files, tests, os.environ['CHECK_COMMAND'],
@@ -107,8 +159,9 @@ def main():
         output.write('dependencies-required=' + str(not ci_without_dependencies).lower() + '\n')
         output.write('browser-required=' + str(not ci_without_dependencies and (needs_browser or legacy_uniauth)).lower() + '\n')
         output.write(f'command<<{delimiter}\n{command.rstrip()}\n{delimiter}\n')
-        count = shard_count(tests, int(os.environ.get('TEST_SHARDS') or '1'))
-        output.write('selection=' + ('selected' if tests else 'full') + '\n')
+        count = shard_count(lane, tests, int(os.environ.get('TEST_SHARDS') or '1'),
+                            int(config.get('core-shards') or MAX_SHARDS))
+        output.write('selection=' + {'targeted': 'selected'}.get(lane, lane) + '\n')
         output.write(f'shard-count={count}\n')
         matrix = {'include': [{'index': index} for index in range(1, count + 1)]}
         output.write('shard-matrix=' + json.dumps(matrix, separators=(',', ':')) + '\n')

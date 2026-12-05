@@ -12,16 +12,20 @@ class SelectionTest(unittest.TestCase):
         self.workspace = Path(self.tmp.name)
         self.config = json.loads(Path(__file__).with_name('ui.json').read_text())
         self.preview = self.config['groups'][0]['tests'][0]
-        for path in [*self.config['smoke'], self.preview, 'playwright/new.spec.ts']:
+        manual = self.config['groups'][1]['tests']
+        for path in [*self.config['smoke'], self.preview, 'playwright/new.spec.ts', *manual]:
             file = self.workspace / path
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text('test fixture')
 
-    def result(self, files, **kwargs):
+    def select_full(self, files, **kwargs):
         args = dict(event='pull_request', repository='CUHKSZ-ITSO-Dev/UI', profile='webkit',
                     reliable=True, files=files, config=self.config, workspace=self.workspace)
         args.update(kwargs)
-        return select(**args)[0]
+        return select(**args)
+
+    def result(self, files, **kwargs):
+        return self.select_full(files, **kwargs)[0]
 
     def test_preview_includes_smoke(self):
         for path in self.config['groups'][0]['sources']:
@@ -35,12 +39,33 @@ class SelectionTest(unittest.TestCase):
         self.assertEqual(set(self.result(['playwright/new.spec.ts'])),
                          {*self.config['smoke'], 'playwright/new.spec.ts'})
 
-    def test_global_critical_and_unmapped_changes_always_run_full(self):
+    def test_unmapped_changes_run_core_lane_without_manual_specs(self):
+        manual = set(self.config['groups'][1]['tests'])
         for path in ['pnpm-lock.yaml', 'src/router.tsx', 'src/index.css', 'src/stores/a.ts',
                      'playwright/fixtures/bootstrapMocks.ts', 'playwright.config.ts', 'src/components/UpdateNotification/AnnouncementCard.tsx',
                      'src/components/UpdateNotification/UpdateNotificationContent.tsx',
                      'src/pages/NewPage.tsx', "x'; touch /tmp/untrusted; '"]:
-            self.assertEqual(self.result([self.config['groups'][0]['sources'][0], path]), [], path)
+            selected, _, lane = self.select_full([self.config['groups'][0]['sources'][0], path])
+            self.assertEqual(lane, 'core', path)
+            self.assertTrue(selected, path)
+            self.assertFalse(manual & set(selected), path)
+            self.assertIn('playwright/new.spec.ts', selected, path)
+
+    def test_manual_input_changes_keep_true_full_or_target_manual_lane(self):
+        manual = set(self.config['groups'][1]['tests'])
+        # 手册正文与手册代码变更:定向手册车道 + 冒烟
+        for path in ['docs/manual/zh-CN/02-chat/01-confirm-card.md', 'src/manual/parse.ts',
+                     'docs/open-platform/en/01-intro.md', 'docs/resources/zh-CN/01-models.md']:
+            selected, _, lane = self.select_full([path])
+            self.assertEqual(lane, 'targeted', path)
+            self.assertEqual(set(selected), {*self.config['smoke'], *manual}, path)
+        # 手册输入面 + 未映射路径:不确定面扩大,保持真正全量
+        selected, _, lane = self.select_full(['docs/manual/zh-CN/02-chat/01-confirm-card.md', 'src/pages/NewPage.tsx'])
+        self.assertEqual((selected, lane), ([], 'full'))
+        # 手册测试文件本身变更:定向该文件
+        selected, _, lane = self.select_full(['playwright/manual-figures.spec.ts'])
+        self.assertEqual(lane, 'targeted')
+        self.assertIn('playwright/manual-figures.spec.ts', selected)
 
     def test_other_events_profiles_and_unreliable_evidence_run_full(self):
         for args in [dict(event='push'), dict(event='workflow_dispatch'), dict(event='merge_group'),
@@ -51,12 +76,17 @@ class SelectionTest(unittest.TestCase):
 
     def test_missing_deleted_or_renamed_test_falls_back_full(self):
         (self.workspace / self.preview).unlink()
-        self.assertEqual(self.result([self.config['groups'][0]['sources'][0]]), [])
-        self.assertEqual(self.result([self.preview, 'playwright/new.spec.ts']), [])
+        for files in [[self.config['groups'][0]['sources'][0]], [self.preview, 'playwright/new.spec.ts']]:
+            selected, _, lane = self.select_full(files)
+            self.assertEqual((selected, lane), ([], 'full'), files)
 
     def test_renamed_source_cannot_hide_unknown_old_path(self):
-        self.assertEqual(self.result(['src/pages/OtherPage.tsx',
-                                     self.config['groups'][0]['sources'][0]]), [])
+        # 未映射路径绝不缩小执行面:与已映射来源一起出现时仍按核心车道全量执行
+        selected, _, lane = self.select_full(['src/pages/OtherPage.tsx',
+                                              self.config['groups'][0]['sources'][0]])
+        self.assertEqual(lane, 'core')
+        self.assertIn('playwright/new.spec.ts', selected)
+        self.assertNotIn('manual-figures', ' '.join(selected))
 
 class UniAuthSelectionTest(unittest.TestCase):
     def setUp(self):
@@ -127,19 +157,29 @@ class UniAuthSelectionTest(unittest.TestCase):
 class ShardPlanTest(unittest.TestCase):
     def test_full_run_uses_requested_shards_within_cap(self):
         from selection import shard_count
-        self.assertEqual(shard_count([], 1), 1)
-        self.assertEqual(shard_count([], 2), 2)
-        self.assertEqual(shard_count([], 4), 4)
+        self.assertEqual(shard_count('full', [], 1, 4), 1)
+        self.assertEqual(shard_count('full', [], 2, 4), 2)
+        self.assertEqual(shard_count('full', [], 4, 2), 4)
 
-    def test_selected_tests_stay_on_one_shard(self):
+    def test_core_lane_uses_configured_core_shards(self):
         from selection import shard_count
-        self.assertEqual(shard_count(['playwright/a.spec.ts'], 4), 1)
+        self.assertEqual(shard_count('core', ['playwright/a.spec.ts'], 2, 4), 4)
+        self.assertEqual(shard_count('core', ['playwright/a.spec.ts'], 2, 3), 3)
+
+    def test_small_targeted_stays_one_shard_large_targeted_splits(self):
+        from selection import shard_count
+        few = ['playwright/a.spec.ts'] * 3
+        many = [f'playwright/{chr(97 + i)}.spec.ts' for i in range(13)]
+        self.assertEqual(shard_count('targeted', few, 4, 4), 1)
+        self.assertEqual(shard_count('targeted', many, 4, 4), 2)
 
     def test_invalid_shard_count_fails_closed(self):
         from selection import shard_count
         for requested in [0, 5, -1]:
             with self.assertRaises(ValueError):
-                shard_count([], requested)
+                shard_count('full', [], requested, 4)
+            with self.assertRaises(ValueError):
+                shard_count('core', [], 2, requested)
 
 if __name__ == '__main__':
     unittest.main()
