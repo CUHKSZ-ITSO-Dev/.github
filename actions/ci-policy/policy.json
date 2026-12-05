@@ -239,8 +239,9 @@
         "profiles": {
           "lint": {
             "playwright-browsers": "",
-            "check-command": "pnpm run lint\npnpm run i18n:check\npnpm run test\npnpm run build\n",
-            "playwright-image": ""
+            "check-command": "pnpm run lint\npnpm run i18n:check\npnpm run build\npnpm run test\n",
+            "playwright-image": "",
+            "test-shards": 2
           },
           "chromium": {
             "playwright-browsers": "chromium",

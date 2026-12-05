@@ -158,9 +158,10 @@ class PolicyTest(unittest.TestCase):
             self.assertEqual(result['always-run-paths'], '')
             self.assertTrue(result['skip-draft-pr'])
             if profile == 'lint':
+                # test 必须位于最后一行:vitest 分片时 --shard 后缀追加在命令尾,须落在 vitest 上
                 self.assertEqual(result['check-command'].splitlines(),
                                  ['pnpm run lint', 'pnpm run i18n:check',
-                                  'pnpm run test', 'pnpm run build'])
+                                  'pnpm run build', 'pnpm run test'])
                 self.assertEqual(result['playwright-browsers'], '')
                 self.assertEqual(result['playwright-image'], '')
             else:
