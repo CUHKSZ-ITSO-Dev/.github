@@ -166,7 +166,7 @@ jobs:
 
       - name: 安装 pnpm
         if: needs.plan.outputs.dependencies-required != 'false' && steps.policy.outputs.package-manager == 'pnpm'
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
         with:
           version: ${{ steps.policy.outputs.pnpm-version }}
 
@@ -226,7 +226,7 @@ jobs:
 
       - name: 保存浏览器测试报告
         if: always() && !cancelled() && (steps.policy.outputs.playwright-browsers != '' || steps.policy.outputs.playwright-image != '')
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: frontend-${{ inputs.check-profile || inputs.playwright-browsers || 'default' }}-report-${{ matrix.index }}
           path: |
@@ -236,7 +236,7 @@ jobs:
 
       - name: 保存浏览器失败证据
         if: failure() && !cancelled() && (steps.policy.outputs.playwright-browsers != '' || steps.policy.outputs.playwright-image != '')
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: frontend-${{ inputs.check-profile || inputs.playwright-browsers || 'default' }}-evidence-${{ matrix.index }}
           path: |

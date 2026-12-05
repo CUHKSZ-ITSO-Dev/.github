@@ -148,14 +148,14 @@ jobs:
           path: .git/lfs
           key: ${{ steps.lfs.outputs.cache-primary-key }}
 
-      - uses: actions/setup-go@v7.0.0
+      - uses: actions/setup-go@v7.1.0
         if: steps.plan.outputs.run == 'true' && steps.policy.outputs.go-version-file == ''
         with:
           cache: true
           cache-dependency-path: ${{ steps.policy.outputs.cache-dependency-path }}
           go-version: ${{ steps.policy.outputs.go-version }}
 
-      - uses: actions/setup-go@v7.0.0
+      - uses: actions/setup-go@v7.1.0
         if: steps.plan.outputs.run == 'true' && steps.policy.outputs.go-version-file != ''
         with:
           cache: true
