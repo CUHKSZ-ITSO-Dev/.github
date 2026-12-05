@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: 准备 PR 状态标签
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9.0.0
         with:
           github-token: ${{ github.token }}
           script: |
@@ -65,7 +65,7 @@ jobs:
             }
 
       - name: 标记并关闭不活跃 PR
-        uses: actions/stale@v10
+        uses: actions/stale@v11.0.0
         with:
           repo-token: ${{ github.token }}
           days-before-issue-stale: -1

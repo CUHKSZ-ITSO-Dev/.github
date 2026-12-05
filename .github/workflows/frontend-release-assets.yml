@@ -120,7 +120,7 @@ jobs:
           fi
 
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7.0.1
         with:
           ref: ${{ inputs.checkout-ref || inputs.release-tag }}
 
@@ -136,14 +136,14 @@ jobs:
 
       - name: 安装 Node.js
         if: inputs.cache-dependency-path == ''
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7.1.0
         with:
           node-version: ${{ inputs.node-version }}
           cache: pnpm
 
       - name: 安装 Node.js 并配置缓存路径
         if: inputs.cache-dependency-path != ''
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7.1.0
         with:
           node-version: ${{ inputs.node-version }}
           cache: pnpm

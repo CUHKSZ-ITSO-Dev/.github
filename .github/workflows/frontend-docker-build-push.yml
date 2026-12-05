@@ -112,11 +112,11 @@ jobs:
 
       - name: 安装 pnpm
         if: inputs.pnpm-version == ''
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
 
       - name: 安装指定版本 pnpm
         if: inputs.pnpm-version != ''
-        uses: pnpm/action-setup@v6.1.0
+        uses: pnpm/action-setup@v6.1.1
         with:
           version: ${{ inputs.pnpm-version }}
 

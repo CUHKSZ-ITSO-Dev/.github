@@ -58,7 +58,7 @@ jobs:
               output.write(f'image={image}\n')
               output.write(f'command=pnpm run test:e2e --browser={os.environ["CHECK_BROWSER"]} --workers={os.environ["CHECK_WORKERS"]} --retries=0 --forbid-only --reporter=line,json\n')
           PY
-      - uses: pnpm/action-setup@v6.1.0
+      - uses: pnpm/action-setup@v6.1.1
         with:
           version: ${{ steps.config.outputs.pnpm-version }}
       - uses: actions/setup-node@v7.1.0
@@ -77,7 +77,7 @@ jobs:
           command: ${{ steps.config.outputs.command }}
       - name: 保存测试证据
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: frontend-${{ matrix.browser }}-${{ matrix.workers }}
           path: |
@@ -92,7 +92,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8.0.2
         with:
           pattern: frontend-*
           path: evidence

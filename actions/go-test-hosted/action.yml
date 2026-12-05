@@ -114,19 +114,19 @@ runs:
         path: .git/lfs
         key: ${{ steps.lfs.outputs.cache-primary-key }}
 
-    - uses: actions/setup-go@v7.0.0
+    - uses: actions/setup-go@v7.1.0
       if: fromJSON(inputs.policy-json).go-version-file != ''
       with:
         cache: false
         go-version-file: ${{ fromJSON(inputs.policy-json).go-version-file }}
 
-    - uses: actions/setup-go@v7.0.0
+    - uses: actions/setup-go@v7.1.0
       if: fromJSON(inputs.policy-json).go-version-file == '' && fromJSON(inputs.policy-json).go-version != ''
       with:
         cache: false
         go-version: ${{ fromJSON(inputs.policy-json).go-version }}
 
-    - uses: actions/setup-go@v7.0.0
+    - uses: actions/setup-go@v7.1.0
       if: fromJSON(inputs.policy-json).go-version-file == '' && fromJSON(inputs.policy-json).go-version == ''
       with:
         cache: false

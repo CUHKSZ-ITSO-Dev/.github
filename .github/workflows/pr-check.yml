@@ -23,7 +23,7 @@ jobs:
 
       - name: 获取 PR 提交和 CI 改动
         id: pr
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9.0.0
         with:
           script: |
             const fs = require('node:fs');
