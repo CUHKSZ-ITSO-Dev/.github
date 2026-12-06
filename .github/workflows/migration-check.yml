@@ -258,14 +258,14 @@ jobs:
         if: steps.detect.outputs.has_migration_changes == 'true' && steps.policy.outputs.lfs-include != ''
         run: git lfs pull --include="${{ steps.policy.outputs.lfs-include }}"
 
-      - uses: actions/setup-go@v7.0.0
+      - uses: actions/setup-go@v7.1.0
         if: steps.detect.outputs.has_migration_changes == 'true' && steps.policy.outputs.go-version-file == ''
         with:
           cache: true
           cache-dependency-path: ${{ steps.policy.outputs.go-cache-dependency-path }}
           go-version: ${{ steps.policy.outputs.go-version }}
 
-      - uses: actions/setup-go@v7.0.0
+      - uses: actions/setup-go@v7.1.0
         if: steps.detect.outputs.has_migration_changes == 'true' && steps.policy.outputs.go-version-file != ''
         with:
           cache: true

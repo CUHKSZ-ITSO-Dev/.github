@@ -106,7 +106,7 @@ jobs:
           --health-timeout 10s
           --health-retries 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7.0.1
 
       - name: 安装 uv
         uses: astral-sh/setup-uv@v6
@@ -114,7 +114,7 @@ jobs:
           enable-cache: true
 
       - name: 安装 Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7.1.0
         with:
           python-version: ${{ inputs.python-version }}
 
