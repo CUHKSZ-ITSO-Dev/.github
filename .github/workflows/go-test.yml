@@ -154,6 +154,7 @@ jobs:
         with:
           changed-paths: ${{ steps.policy.outputs.changed-paths }}
           skip-draft-pr: ${{ steps.policy.outputs.skip-draft-pr }}
+          verify-push-diff: ${{ steps.policy.outputs.test-selection-on-push }}
 
       - name: 计算测试范围与分片
         id: shards

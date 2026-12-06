@@ -16,6 +16,9 @@ inputs:
   skip-draft-pr:
     default: 'true'
     description: 是否跳过草稿
+  verify-push-diff:
+    default: 'false'
+    description: 核对默认分支 push 的完整 Git 差异，证据不一致时运行全量
   token:
     default: '${{ github.token }}'
     description: PR API token；为空时从 Git 获取，兼容仅 contents read 的调用方
@@ -73,6 +76,7 @@ runs:
       shell: bash
       env:
         SKIP_DRAFT: ${{ inputs.skip-draft-pr }}
+        VERIFY_PUSH_DIFF: ${{ inputs.verify-push-diff }}
         FILTER_OUTCOME: ${{ steps.changed.outcome == 'success' && (inputs.always-run-paths == '' || steps.always.outcome == 'success') && 'success' || 'failure' }}
         CHANGED: ${{ steps.changed.outputs.changed }}
         ALWAYS: ${{ steps.always.outputs.always || 'false' }}

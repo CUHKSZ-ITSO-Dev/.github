@@ -11,7 +11,7 @@ inputs:
   files-json:
     required: false
     default: '[]'
-    description: ci-scope 输出的 PR 变更路径 JSON
+    description: ci-scope 输出的变更路径 JSON
 outputs:
   matrix:
     description: 分片 matrix JSON
