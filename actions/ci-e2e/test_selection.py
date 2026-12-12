@@ -186,6 +186,46 @@ class CoreLaneWorkersTest(unittest.TestCase):
 
 
 class ShardPlanTest(unittest.TestCase):
+    def test_ui_push_emits_weighted_command_without_changing_matrix(self):
+        import os
+        from unittest.mock import patch
+        from selection import main
+        command = 'pnpm run test:e2e --browser=firefox --workers=2 --forbid-only --reporter=line,json'
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / 'output'
+            with patch.dict(os.environ, {
+                'GITHUB_REPOSITORY': 'CUHKSZ-ITSO-Dev/UI', 'GITHUB_EVENT_NAME': 'push',
+                'PROFILE': 'firefox', 'RELIABLE': 'false', 'FILES_JSON': '[]',
+                'CHECK_COMMAND': command + '\n', 'TEST_SHARDS': '2',
+                'GITHUB_WORKSPACE': tmp, 'GITHUB_OUTPUT': str(output),
+                'GITHUB_STEP_SUMMARY': str(Path(tmp) / 'summary'),
+            }):
+                main()
+            lines = output.read_text().splitlines()
+            self.assertIn('PWTEST_SHARD_WEIGHTS=3:5 ' + command, lines)
+            self.assertIn('selection=full', lines)
+            self.assertIn('shard-count=2', lines)
+            self.assertIn('shard-matrix={"include":[{"index":1},{"index":2}]}', lines)
+
+    def test_only_ui_full_browser_pairs_use_weights(self):
+        from selection import shard_weights
+        config = json.loads(Path(__file__).with_name('ui.json').read_text())
+        ui = 'CUHKSZ-ITSO-Dev/UI'
+        for profile in ('chromium', 'firefox', 'webkit'):
+            self.assertEqual(shard_weights(ui, profile, 'full', 2, config), '3:5')
+        for repo, profile, lane, count in [
+            (ui, 'lint', 'full', 2), (ui, '', 'full', 2),
+            ('Other/UI', 'firefox', 'full', 2),
+            (ui, 'firefox', 'targeted', 2), (ui, 'webkit', 'core', 4),
+            (ui, 'firefox', 'core', 2), (ui, 'chromium', 'full', 1),
+            (ui, 'chromium', 'full', 4),
+        ]:
+            self.assertIsNone(shard_weights(repo, profile, lane, count, config))
+        self.assertIsNone(shard_weights(ui, 'webkit', 'full', 2, {}))
+        for weights in ([0, 1], [1, -1], [True, 2], ['1', 2]):
+            with self.assertRaises(ValueError):
+                shard_weights(ui, 'webkit', 'full', 2, {'full-shard-weights': weights})
+
     def test_full_run_uses_requested_shards_within_cap(self):
         from selection import shard_count
         self.assertEqual(shard_count('full', [], 1, 4), 1)

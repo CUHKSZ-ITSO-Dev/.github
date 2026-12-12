@@ -139,6 +139,20 @@ def shard_count(lane, tests, requested, core_requested):
     return requested
 
 
+def shard_weights(repository, profile, lane, count, config):
+    # 全量前半段集中手册视觉测试。只调整 Playwright 自身的分片边界，
+    # 片数变化时恢复等分，避免权重与 --shard 的分母不匹配。
+    if (repository.casefold() != 'cuhksz-itso-dev/ui' or lane != 'full'
+            or profile not in ('chromium', 'firefox', 'webkit') or count < 2):
+        return None
+    weights = config.get('full-shard-weights', [])
+    if len(weights) != count:
+        return None
+    if not all(type(weight) is int and weight > 0 for weight in weights):
+        raise ValueError('全量分片权重必须为正整数')
+    return ':'.join(map(str, weights))
+
+
 def main():
     repository = os.environ['GITHUB_REPOSITORY']
     config_name = 'uniauth.json' if repository.casefold() == 'cuhksz-itso-dev/uniauth' else 'ui.json'
@@ -161,13 +175,17 @@ def main():
     ci_without_dependencies = reliable and repository.casefold() == 'cuhksz-itso-dev/uniauth' and ci_only(files) and command.startswith("echo 'CI 入口")
     needs_browser = browser_required(os.environ['GITHUB_EVENT_NAME'], repository, reliable, files)
     legacy_uniauth = repository.casefold() == 'cuhksz-itso-dev/uniauth' and not command.endswith('pnpm run check:ci')
+    count = shard_count(lane, tests, int(os.environ.get('TEST_SHARDS') or '1'),
+                        int(config.get('core-shards') or MAX_SHARDS))
+    weights = shard_weights(repository, os.environ['PROFILE'], lane, count, config)
+    if weights:
+        command = f'PWTEST_SHARD_WEIGHTS={weights} {command}'
+        reason += f'，Playwright 分片权重 {weights}'
     delimiter = 'command_' + uuid4().hex
     with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
         output.write('dependencies-required=' + str(not ci_without_dependencies).lower() + '\n')
         output.write('browser-required=' + str(not ci_without_dependencies and (needs_browser or legacy_uniauth)).lower() + '\n')
         output.write(f'command<<{delimiter}\n{command.rstrip()}\n{delimiter}\n')
-        count = shard_count(lane, tests, int(os.environ.get('TEST_SHARDS') or '1'),
-                            int(config.get('core-shards') or MAX_SHARDS))
         output.write('selection=' + {'targeted': 'selected'}.get(lane, lane) + '\n')
         output.write(f'shard-count={count}\n')
         matrix = {'include': [{'index': index} for index in range(1, count + 1)]}
