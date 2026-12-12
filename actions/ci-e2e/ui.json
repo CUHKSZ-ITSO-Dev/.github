@@ -1,4 +1,5 @@
 {
+  "full-shard-weights": [3, 5],
   "core-shards": 4,
   "core-workers": {
     "webkit": 1
