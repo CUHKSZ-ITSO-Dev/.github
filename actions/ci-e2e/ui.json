@@ -40,6 +40,31 @@
         "playwright/manual-settle-transitions.spec.ts",
         "playwright/manual-site.spec.ts"
       ]
+    },
+    {
+      "name": "chat-message-list",
+      "related": true,
+      "sources": [
+        "src/components/ChatMessageArea.tsx",
+        "src/lib/userScrollIntent.ts"
+      ],
+      "tests": [
+        "playwright/chat-virtual-list.spec.ts",
+        "playwright/chat-find.spec.ts",
+        "playwright/chat-history-skeleton.spec.ts",
+        "playwright/chat-history-tools.spec.ts",
+        "playwright/chat-seamless-composer.spec.ts",
+        "playwright/chat-thinking.spec.ts",
+        "playwright/chat-tools.spec.ts",
+        "playwright/chat-streaming.spec.ts",
+        "playwright/chat-stream-break.spec.ts",
+        "playwright/chat-stream-reveal.spec.ts",
+        "playwright/chat-export.spec.ts",
+        "playwright/sidebar-session-activity.spec.ts",
+        "playwright/session-replay.spec.ts",
+        "playwright/tool-display-layout.spec.ts",
+        "playwright/widget.spec.ts"
+      ]
     }
   ]
 }

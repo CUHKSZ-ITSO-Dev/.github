@@ -88,6 +88,111 @@ class SelectionTest(unittest.TestCase):
         self.assertIn('playwright/new.spec.ts', selected)
         self.assertNotIn('manual-figures', ' '.join(selected))
 
+class UiImpactTest(unittest.TestCase):
+    static = 'pnpm run lint\npnpm run i18n:check\npnpm run build'
+    command = static + '\npnpm run test\n'
+    unit = 'src/components/ChatMessageArea.scrollFollow.test.tsx'
+    spec = 'playwright/chat-virtual-list.spec.ts'
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.workspace = Path(self.tmp.name)
+        self.config = json.loads(Path(__file__).with_name('ui.json').read_text())
+        self.group = next(g for g in self.config['groups'] if g.get('related'))
+        for path in [*self.config['smoke'], *self.group['sources'], *self.group['tests'],
+                     self.unit, 'playwright/new.spec.ts', 'src/stores/session.ts']:
+            target = self.workspace / path
+            target.parent.mkdir(exist_ok=True, parents=True)
+            target.touch()
+
+    def browser(self, files):
+        return select('pull_request', 'CUHKSZ-ITSO-Dev/UI', 'webkit', True, files,
+                      self.config, self.workspace)
+
+    def lint(self, files):
+        from selection import ui_unit_command
+        return ui_unit_command(files, self.config, self.workspace, self.command)
+
+    def test_message_list_includes_consumers_smoke_and_explicit_specs(self):
+        for source in self.group['sources']:
+            files = [source, self.unit, 'playwright/new.spec.ts', 'README.md']
+            tests, _, lane = self.browser(files)
+            self.assertEqual(lane, 'focused')
+            self.assertTrue({*self.config['smoke'], 'playwright/new.spec.ts', self.spec,
+                             'playwright/widget.spec.ts', 'playwright/chat-export.spec.ts',
+                             'playwright/chat-find.spec.ts', 'playwright/chat-streaming.spec.ts',
+                             'playwright/sidebar-session-activity.spec.ts',
+                             'playwright/session-replay.spec.ts'}.issubset(tests))
+            self.assertEqual(self.lint(files)[0], self.static + '\npnpm exec vitest related --run '
+                             + ' '.join(sorted([source, self.unit])))
+
+    def test_tests_alone_keep_build_and_explicit_files(self):
+        self.assertEqual(self.lint([self.spec])[0], self.static)
+        self.assertEqual(self.lint([self.unit, self.spec])[0], self.static + '\npnpm run test ' + self.unit)
+        self.assertEqual(set(self.browser([self.unit, self.spec])[0]), {*self.config['smoke'], self.spec})
+        self.assertEqual(set(self.browser([self.unit])[0]), set(self.config['smoke']))
+
+    def test_full_unit_pair_runs_each_static_gate_once_and_shards_only_vitest(self):
+        from selection import shard_matrix
+        ui = 'CUHKSZ-ITSO-Dev/UI'
+        matrix = shard_matrix(ui, 'lint', True, 2, self.command)
+        self.assertEqual([f"{row['command']} --shard={row['index']}/2" for row in matrix['include']], [
+            'pnpm run lint\npnpm run i18n:check\npnpm run test --shard=1/2',
+            'pnpm run build\npnpm run test --shard=2/2',
+        ])
+        for repo, profile, reliable, count, command in [
+                (ui, 'lint', False, 2, self.command), (ui, 'lint', True, 1, self.command),
+                (ui, 'lint', True, 3, self.command), (ui, 'lint', True, 2, 'extra\n' + self.command),
+                (ui, 'webkit', True, 2, self.command), ('Other/UI', 'lint', True, 2, self.command)]:
+            self.assertEqual(shard_matrix(repo, profile, reliable, count, command),
+                             {'include': [{'index': i} for i in range(1, count + 1)]})
+
+    def test_unknown_missing_and_mixed_changes_do_not_narrow(self):
+        source = self.group['sources'][0]
+        for path in ['src/stores/session.ts', 'pnpm-lock.yaml', 'src/no.test.ts',
+                     'docs/manual/new.md', 'playwright/fixtures/shared.ts', "src/$(true).test.ts"]:
+            files = [source, path]
+            self.assertIsNone(self.lint(files))
+            self.assertIn(self.browser(files)[2], ('core', 'full'))
+        (self.workspace / self.spec).unlink()
+        self.assertEqual(self.browser([source])[2], 'full')
+        self.assertIsNone(self.lint([self.spec]))
+        (self.workspace / source).unlink()
+        self.assertIsNone(self.lint([source]))
+        self.assertEqual(self.browser([source])[2], 'full')
+
+    def test_plan_preserves_full_lint_unless_reliable_ui_pr(self):
+        import os
+        from unittest.mock import patch
+        from selection import main
+        for event, reliable, repo, profile in [
+                ('pull_request', 'true', 'UI', 'lint'), ('push', 'true', 'UI', 'lint'),
+                ('pull_request', 'false', 'UI', 'lint'), ('pull_request', 'true', 'Other', 'lint'),
+                ('pull_request', 'true', 'UI', ''), ('pull_request', 'true', 'UI', 'webkit')]:
+            out = self.workspace / 'plan'
+            out.write_text('')
+            browser = profile == 'webkit'
+            with patch.dict(os.environ, {
+                'GITHUB_REPOSITORY': 'CUHKSZ-ITSO-Dev/' + repo, 'GITHUB_EVENT_NAME': event,
+                'PROFILE': profile, 'RELIABLE': reliable, 'FILES_JSON': json.dumps(self.group['sources']),
+                'CHECK_COMMAND': 'pnpm run test:e2e --workers=2' if browser else self.command,
+                'TEST_SHARDS': '2', 'GITHUB_WORKSPACE': str(self.workspace),
+                'GITHUB_OUTPUT': str(out), 'GITHUB_STEP_SUMMARY': str(self.workspace / 'summary'),
+            }):
+                main()
+            result = out.read_text()
+            if browser:
+                self.assertIn('--workers=1 ', result)
+                self.assertIn('shard-count=4', result)
+            elif event == 'pull_request' and reliable == 'true' and repo == 'UI' and profile:
+                self.assertIn('vitest related --run', result)
+                self.assertIn('shard-count=1', result)
+            else:
+                self.assertIn(self.command, result)
+                self.assertIn('shard-count=2', result)
+
+
 class UniAuthSelectionTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
