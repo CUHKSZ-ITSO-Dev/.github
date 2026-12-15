@@ -6,9 +6,9 @@
 
 | 路径 | 用途 | 使用仓库 |
 | --- | --- | --- |
-| `.github/pull_request_template.md` | 组织统一 PR 模板，要求填写背景、改动、影响、验证、材料。 | `Chat`、`open-platform`、`UI`、`UniAuth` |
+| `.github/pull_request_template.md` | 组织统一 PR 模板，预填 Tark 关联行，要求填写影响、验证；背景和改动可按需要自由概括。 | `Chat`、`open-platform`、`UI`、`UniAuth` |
 | `actions/check-pr-body/action.yml` | 读取公共 PR 模板中的二级标题，动态检查 PR 描述是否填写对应小节。 | `Chat`、`open-platform`、`UI`、`UniAuth` |
-| `.github/workflows/pr-check.yml` | 统一检查 PR 描述、commit 数量、Commit Message，并按集中配置检查迁移文件。 | `Chat`、`open-platform`、`UI`、`UniAuth` |
+| `.github/workflows/pr-check.yml` | 统一检查 commit 数量、Commit Message 和迁移文件；非草稿且目标为默认分支时检查 PR 描述。 | `Chat`、`open-platform`、`UI`、`UniAuth` |
 | `.github/workflows/sync-pr-template.yml` | PR 模板进入 `main` 后，自动发现调用公共 PR 检查的仓库，为模板差异创建同步 PR，并由组织自动化令牌绕过门禁合并。 | 自动发现 |
 | `.github/workflows/stale-pr.yml` | 统一标记和关闭不活跃 PR，并维护 `stale` / `no-stale` 标签说明。 | `Chat`、`open-platform`、`UI`、`UniAuth` |
 | `.github/workflows/golangci-lint.yml` | 统一 Go 静态检查，支持 LFS、CGO、子目录模块和 glob 变更过滤。 | `Chat`、`open-platform`、`UniAuth` |

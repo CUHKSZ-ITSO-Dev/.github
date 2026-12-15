@@ -17,6 +17,7 @@ jobs:
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     steps:
       - name: 检查 PR 描述
+        if: github.event.pull_request.draft == false && github.event.pull_request.base.ref == github.event.repository.default_branch
         uses: CUHKSZ-ITSO-Dev/.github/actions/check-pr-body@main
         with:
           body: ${{ github.event.pull_request.body }}
