@@ -43,6 +43,26 @@ def unit_file(path):
     return re.fullmatch(r'src/(?:[\w-]+/)*[\w-][\w.-]*\.test\.tsx?', path)
 
 
+def indirect_tests(workspace):
+    # Filesystem reads and computed imports may bypass the Vite dependency graph.
+    pattern = re.compile(r"""readFile|import\.meta\.glob|(?<![\w.])import\s*\(\s*[^\s)'"]""")
+    for test in (workspace / 'src').rglob('*.test.ts*'):
+        if test.suffix not in ('.ts', '.tsx'):
+            continue
+        if test.is_symlink() or not test.is_file():
+            raise ValueError('Cannot inspect test source')
+        if pattern.search(test.read_text(encoding='utf-8')):
+            yield test.relative_to(workspace).as_posix()
+
+
+def colocated_tests(path, workspace):
+    if not re.fullmatch(r'src/(?:components|hooks|pages)/(?:[\w-]+/)*[\w-]+\.tsx?', path):
+        return []
+    source = workspace / path
+    return [source.with_suffix(ext).relative_to(workspace).as_posix()
+            for ext in ('.test.ts', '.test.tsx') if source.with_suffix(ext).is_file()]
+
+
 def ui_unit_command(files, config, workspace, command):
     """Only narrow the last Vitest command for existing, verified PR inputs."""
     prefix, sep, last = command.rstrip().rpartition('\n')
@@ -51,33 +71,53 @@ def ui_unit_command(files, config, workspace, command):
     sources = {path for group in config['groups'] if group.get('related')
                for path in group['sources']}
     units = []
+    related = False
     has_spec = False
     for path in files:
         if path.endswith('.md') and not path.startswith(('src/', 'public/')):
             continue
-        if unit_file(path) or path in sources:
+        if unit_file(path):
             units.append(path)
         elif re.fullmatch(UI_SPEC, path):
             has_spec = True
         else:
-            return None
+            companions = colocated_tests(path, workspace)
+            if path not in sources and not companions:
+                return None
+            related = True
+            units.extend([path, *companions])
         if not (workspace / path).is_file():
             return None
     # Playwright specs are outside the UI Vitest include glob. With only
     # standalone specs changed, the browser profiles exercise those files.
     if not units:
         return (prefix, '仅浏览器测试变更，无单测输入') if has_spec else None
-    runner = 'pnpm exec vitest related --run' if sources.intersection(units) else last
+    if related:
+        try:
+            guards = list(indirect_tests(workspace))
+        except (OSError, ValueError):
+            return None
+        if not all(map(unit_file, guards)):
+            return None
+        units.extend(guards)
+    runner = 'pnpm exec vitest related --run' if related else last
     return prefix + '\n' + runner + ' ' + shlex.join(sorted(set(units))), '定向单测'
 
 
-def shard_matrix(repository, profile, reliable, count, command):
+def shard_matrix(repository, profile, reliable, count, command, targeted=False):
     # Only split the known, independent UI gates. Keep the complete command
     # as the fallback for other profiles, policy changes and older workflows.
     steps = command.splitlines()
-    if (reliable and repository.casefold() == 'cuhksz-itso-dev/ui' and profile == 'lint'
-            and count == 2 and steps == ['pnpm run lint', 'pnpm run i18n:check',
-                                         'pnpm run build', 'pnpm run test']):
+    # A single targeted Vitest run can execute alongside a separate build.
+    ui_lint = reliable and repository.casefold() == 'cuhksz-itso-dev/ui' and profile == 'lint'
+    if (ui_lint and targeted and count == 1
+            and steps[:3] == ['pnpm run lint', 'pnpm run i18n:check', 'pnpm run build']):
+        return {'include': [
+            {'index': 1, 'command': '\n'.join(steps[:2] + steps[3:])},
+            {'index': 2, 'command': steps[2]},
+        ]}
+    if (ui_lint and count == 2 and steps == ['pnpm run lint', 'pnpm run i18n:check',
+                                             'pnpm run build', 'pnpm run test']):
         return {'include': [
             {'index': 1, 'command': '\n'.join([steps[0], steps[1], steps[3]])},
             {'index': 2, 'command': '\n'.join(steps[2:])},
@@ -238,7 +278,8 @@ def main():
                             int(config.get('core-shards') or MAX_SHARDS))
         output.write('selection=' + {'targeted': 'selected'}.get(lane, lane) + '\n')
         output.write(f'shard-count={count}\n')
-        matrix = shard_matrix(repository, os.environ['PROFILE'], reliable, count, command)
+        matrix = shard_matrix(repository, os.environ['PROFILE'], reliable, count, command,
+                              targeted=lane == 'targeted' and os.environ['PROFILE'] == 'lint')
         output.write('shard-matrix=' + json.dumps(matrix, separators=(',', ':')) + '\n')
     print(reason)
     with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:

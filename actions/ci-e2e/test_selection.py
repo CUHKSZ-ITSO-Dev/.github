@@ -127,6 +127,53 @@ class UiImpactTest(unittest.TestCase):
             self.assertEqual(self.lint(files)[0], self.static + '\npnpm exec vitest related --run '
                              + ' '.join(sorted([source, self.unit])))
 
+    def test_cross_module_union_preserves_direct_specs_and_fallback(self):
+        groups = [group for group in self.config['groups'] if group.get('related')]
+        files = ['playwright/new.spec.ts']
+        expected = {*files, *self.config['smoke']}
+        for group in groups:
+            files.extend(group['sources'])
+            expected.update(group['tests'])
+            for path in group['sources'] + group['tests']:
+                target = self.workspace / path
+                target.parent.mkdir(exist_ok=True, parents=True)
+                target.touch()
+            tests, _, lane = self.browser(files)
+            self.assertEqual(lane, 'focused')
+            self.assertEqual(tests, sorted(expected))
+        self.assertEqual(self.browser(files + ['src/router.tsx'])[2], 'core')
+        self.assertEqual(self.browser(files + ['docs/manual/new.md'])[2], 'full')
+        (self.workspace / groups[-1]['tests'][0]).unlink()
+        self.assertEqual(self.browser(files)[2], 'full')
+
+    def test_colocated_unit_selection_independent_of_browser_scope(self):
+        source = 'src/hooks/useExample.ts'
+        unit = 'src/hooks/useExample.test.tsx'
+        (self.workspace / 'src/hooks').mkdir()
+        (self.workspace / source).touch()
+        self.assertIsNone(self.lint([source]))
+        (self.workspace / unit).touch()
+        guards = {'src/read.test.ts': 'readFileSync(path)',
+                  'src/glob.test.ts': 'import.meta.glob("./*")',
+                  'src/dynamic.test.tsx': 'import(variable)'}
+        for path, text in guards.items():
+            (self.workspace / path).write_text(text)
+        (self.workspace / 'src/other.test.ts').write_text('import("./other")')
+        command, _ = self.lint([source, self.unit])
+        self.assertEqual(command.splitlines()[-1].split()[5:], sorted([source, unit, self.unit, *guards]))
+        self.assertEqual(self.browser([source])[2], 'core')
+        self.assertIsNone(self.lint([source, 'pnpm-lock.yaml']))
+        (self.workspace / 'src/$(bad).test.ts').write_text('readFile(path)')
+        self.assertIsNone(self.lint([source]))
+
+    def test_targeted_build_parallel_to_unsplit_tests(self):
+        from selection import shard_matrix
+        for files in [[self.spec], [self.unit], self.group['sources']]:
+            command = self.lint(files)[0]
+            rows = shard_matrix('CUHKSZ-ITSO-Dev/UI', 'lint', True, 1, command, targeted=True)['include']
+            self.assertEqual(rows[1], {'index': 2, 'command': 'pnpm run build'})
+            self.assertEqual(rows[0]['command'], command.replace('\npnpm run build', ''))
+
     def test_tests_alone_keep_build_and_explicit_files(self):
         self.assertEqual(self.lint([self.spec])[0], self.static)
         self.assertEqual(self.lint([self.unit, self.spec])[0], self.static + '\npnpm run test ' + self.unit)
