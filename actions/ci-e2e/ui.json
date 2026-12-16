@@ -40,6 +40,105 @@
         "playwright/manual-settle-transitions.spec.ts",
         "playwright/manual-site.spec.ts"
       ]
+    },
+    {
+      "name": "chat-message-list",
+      "related": true,
+      "sources": [
+        "src/components/ChatMessageArea.tsx",
+        "src/lib/userScrollIntent.ts"
+      ],
+      "tests": [
+        "playwright/chat-virtual-list.spec.ts",
+        "playwright/chat-find.spec.ts",
+        "playwright/chat-history-skeleton.spec.ts",
+        "playwright/chat-history-tools.spec.ts",
+        "playwright/chat-seamless-composer.spec.ts",
+        "playwright/chat-thinking.spec.ts",
+        "playwright/chat-tools.spec.ts",
+        "playwright/chat-streaming.spec.ts",
+        "playwright/chat-stream-break.spec.ts",
+        "playwright/chat-stream-reveal.spec.ts",
+        "playwright/chat-export.spec.ts",
+        "playwright/sidebar-session-activity.spec.ts",
+        "playwright/session-replay.spec.ts",
+        "playwright/tool-display-layout.spec.ts",
+        "playwright/widget.spec.ts"
+      ]
+    },
+    {
+      "name": "chat-model-replies",
+      "related": true,
+      "sources": [
+        "src/components/ModelAnswerCard.tsx",
+        "src/components/ModelAnswerCardView.tsx",
+        "src/components/MultiModelReplyGroup.tsx",
+        "src/components/MultiModelReplyGroupView.tsx"
+      ],
+      "tests": [
+        "playwright/chat-find.spec.ts",
+        "playwright/chat-virtual-list.spec.ts",
+        "playwright/chat-steering-regenerated-model.spec.ts",
+        "playwright/chat-steering-routing.spec.ts",
+        "playwright/chat-header-chrome.spec.ts",
+        "playwright/chat-history-skeleton.spec.ts",
+        "playwright/chat-streaming.spec.ts",
+        "playwright/chat-stream-reveal.spec.ts",
+        "playwright/chat-thinking.spec.ts",
+        "playwright/chat-thinking-regression.spec.ts",
+        "playwright/chat-export.spec.ts",
+        "playwright/chat-tools.spec.ts",
+        "playwright/product-routes/model-picker.spec.ts",
+        "playwright/product-routes/chat-landing.spec.ts",
+        "playwright/sidebar-session-activity.spec.ts"
+      ]
+    },
+    {
+      "name": "chat-tool-display",
+      "related": true,
+      "sources": [
+        "src/components/ProcessDisplay.tsx",
+        "src/components/SubagentDrawer.tsx",
+        "src/components/SpawnSubagentStack.tsx",
+        "src/components/SubagentStatusButton.tsx",
+        "src/components/tools/ToolScrollRegion.tsx"
+      ],
+      "tests": [
+        "playwright/chat-thinking.spec.ts",
+        "playwright/chat-thinking-regression.spec.ts",
+        "playwright/chat-tools.spec.ts",
+        "playwright/chat-history-tools.spec.ts",
+        "playwright/chat-steering-confirm.spec.ts",
+        "playwright/chat-streaming.spec.ts",
+        "playwright/chat-stream-reveal.spec.ts",
+        "playwright/chat-virtual-list.spec.ts",
+        "playwright/chat-find.spec.ts",
+        "playwright/tool-display-layout.spec.ts",
+        "playwright/subagent-drawer.spec.ts",
+        "playwright/subagent-duration.spec.ts",
+        "playwright/run-record-panel.spec.ts",
+        "playwright/header-actions-align.spec.ts",
+        "playwright/print-confirm-narrow.spec.ts",
+        "playwright/present-files.spec.ts",
+        "playwright/it-support-tool.spec.ts",
+        "playwright/widget.spec.ts"
+      ]
+    },
+    {
+      "name": "draw-workspace",
+      "related": true,
+      "sources": [
+        "src/components/aidraw/DrawBillingNotice.tsx",
+        "src/components/aidraw/JobDetailDraw.tsx",
+        "src/components/draw-workspace/DrawGalleryDetail.tsx",
+        "src/components/draw-workspace/DrawJobCard.tsx"
+      ],
+      "tests": [
+        "playwright/draw-gallery.spec.ts",
+        "playwright/draw-workspace.spec.ts",
+        "playwright/draw-workspace-backend.spec.ts",
+        "playwright/product-routes/draw-billing.spec.ts"
+      ]
     }
   ]
 }

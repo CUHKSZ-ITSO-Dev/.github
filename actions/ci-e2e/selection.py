@@ -6,6 +6,8 @@ import re
 import shlex
 from uuid import uuid4
 
+UI_SPEC = r'playwright/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.spec\.ts'
+
 
 def matches_group(path, group):
     """sources 里以 / 结尾的条目按目录前缀匹配,其余按精确路径匹配。"""
@@ -22,7 +24,7 @@ def manual_related(files, config, prefix):
             path = original_path.removeprefix(prefix) if prefix else original_path
             if matches_group(path, group):
                 return True
-    return any(re.fullmatch(config.get('test-pattern', r'playwright/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.spec\.ts'),
+    return any(re.fullmatch(config.get('test-pattern', UI_SPEC),
                             original_path.removeprefix(prefix) if prefix else original_path) and
                (original_path.rsplit('/', 1)[-1].startswith('manual-'))
                for original_path in files)
@@ -35,6 +37,92 @@ def core_specs(config, workspace):
     return sorted(path.relative_to(workspace).as_posix()
                   for path in root.rglob('*.spec.ts')
                   if not pattern.search(path.relative_to(workspace).as_posix()))
+
+
+def unit_file(path):
+    return re.fullmatch(r'src/(?:[\w-]+/)*[\w-][\w.-]*\.test\.tsx?', path)
+
+
+def indirect_tests(workspace):
+    # Filesystem reads and computed imports may bypass the Vite dependency graph.
+    pattern = re.compile(r"""readFile|import\.meta\.glob|(?<![\w.])import\s*\(\s*[^\s)'"]""")
+    for test in (workspace / 'src').rglob('*.test.ts*'):
+        if test.suffix not in ('.ts', '.tsx'):
+            continue
+        if test.is_symlink() or not test.is_file():
+            raise ValueError('Cannot inspect test source')
+        if pattern.search(test.read_text(encoding='utf-8')):
+            yield test.relative_to(workspace).as_posix()
+
+
+def colocated_tests(path, workspace):
+    if not re.fullmatch(r'src/(?:components|hooks|pages)/(?:[\w-]+/)*[\w-]+\.tsx?', path):
+        return []
+    source = workspace / path
+    return [source.with_suffix(ext).relative_to(workspace).as_posix()
+            for ext in ('.test.ts', '.test.tsx') if source.with_suffix(ext).is_file()]
+
+
+def ui_unit_command(files, config, workspace, command):
+    """Only narrow the last Vitest command for existing, verified PR inputs."""
+    prefix, sep, last = command.rstrip().rpartition('\n')
+    if not sep or last != 'pnpm run test' or manual_related(files, config, ''):
+        return None
+    sources = {path for group in config['groups'] if group.get('related')
+               for path in group['sources']}
+    units = []
+    related = False
+    has_spec = False
+    for path in files:
+        if path.endswith('.md') and not path.startswith(('src/', 'public/')):
+            continue
+        if unit_file(path):
+            units.append(path)
+        elif re.fullmatch(UI_SPEC, path):
+            has_spec = True
+        else:
+            companions = colocated_tests(path, workspace)
+            if path not in sources and not companions:
+                return None
+            related = True
+            units.extend([path, *companions])
+        if not (workspace / path).is_file():
+            return None
+    # Playwright specs are outside the UI Vitest include glob. With only
+    # standalone specs changed, the browser profiles exercise those files.
+    if not units:
+        return (prefix, '仅浏览器测试变更，无单测输入') if has_spec else None
+    if related:
+        try:
+            guards = list(indirect_tests(workspace))
+        except (OSError, ValueError):
+            return None
+        if not all(map(unit_file, guards)):
+            return None
+        units.extend(guards)
+    runner = 'pnpm exec vitest related --run' if related else last
+    return prefix + '\n' + runner + ' ' + shlex.join(sorted(set(units))), '定向单测'
+
+
+def shard_matrix(repository, profile, reliable, count, command, targeted=False):
+    # Only split the known, independent UI gates. Keep the complete command
+    # as the fallback for other profiles, policy changes and older workflows.
+    steps = command.splitlines()
+    # A single targeted Vitest run can execute alongside a separate build.
+    ui_lint = reliable and repository.casefold() == 'cuhksz-itso-dev/ui' and profile == 'lint'
+    if (ui_lint and targeted and count == 1
+            and steps[:3] == ['pnpm run lint', 'pnpm run i18n:check', 'pnpm run build']):
+        return {'include': [
+            {'index': 1, 'command': '\n'.join(steps[:2] + steps[3:])},
+            {'index': 2, 'command': steps[2]},
+        ]}
+    if (ui_lint and count == 2 and steps == ['pnpm run lint', 'pnpm run i18n:check',
+                                             'pnpm run build', 'pnpm run test']):
+        return {'include': [
+            {'index': 1, 'command': '\n'.join([steps[0], steps[1], steps[3]])},
+            {'index': 2, 'command': '\n'.join(steps[2:])},
+        ]}
+    return {'include': [{'index': index} for index in range(1, count + 1)]}
 
 
 def select(event, repository, profile, reliable, files, config, workspace):
@@ -52,18 +140,28 @@ def select(event, repository, profile, reliable, files, config, workspace):
     if fallback is None:
         tests = set(config['smoke'])
         groups = set()
+        focused = False
+        unit_only_input = False
         for original_path in files:
             path = original_path.removeprefix(prefix) if prefix else original_path
             documentation = original_path.endswith('.md') and not (prefix and path.startswith(('src/', 'public/')))
             matched = False
             for group in config['groups']:
                 if matches_group(path, group):
+                    if group.get('related'):
+                        if not (workspace / path).is_file():
+                            return [], '变更源码缺失:全量 E2E', 'full'
+                        focused = True
                     tests.update(group['tests'])
                     groups.add(group['name'])
                     matched = True
-            if re.fullmatch(config.get('test-pattern', r'playwright/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.spec\.ts'), path):
+            if re.fullmatch(config.get('test-pattern', UI_SPEC), path):
                 tests.add(path)
                 matched = True
+            if (not matched and repository.casefold() == 'cuhksz-itso-dev/ui'
+                    and unit_file(path) and (workspace / path).is_file()):
+                unit_only_input = True
+                continue
             if not matched and (original_path.startswith('.github/workflows/') or documentation
                                 or (prefix and original_path == 'AGENTS.md')):
                 continue
@@ -71,12 +169,15 @@ def select(event, repository, profile, reliable, files, config, workspace):
                 fallback = f'未映射路径 {path!r}'
                 break
         if fallback is None:
+            if (focused or unit_only_input) and manual_related(files, config, prefix):
+                return [], '手册与其他模块同时变更:全量 E2E', 'full'
             # Old branches, renamed/deleted tests and incomplete mappings cannot turn
             # into an empty green run. A missing file means the full suite is required.
             if any(not (workspace / prefix / path).is_file() for path in tests):
                 fallback = '选中用例不存在'
             else:
-                return sorted(tests), '定向 E2E + ' + config.get('smoke-name', '应用壳冒烟') + '：' + ', '.join(sorted(groups) or ['测试文件变更']), 'targeted'
+                lane = 'focused' if focused else 'targeted'
+                return sorted(tests), '定向 E2E + ' + config.get('smoke-name', '应用壳冒烟') + '：' + ', '.join(sorted(groups) or ['测试文件变更']), lane
     # 手册视觉用例约占全量时长六成,且输入面可枚举(手册正文与 src/manual)。
     # 仅"变更已知但未映射"一种回退进核心车道:选中缺失、证据不足等不确定情形保持真全量;
     # 未触及手册输入面时按正向清单执行核心套件,触及或非 PR 事件保持真正全量。
@@ -134,7 +235,7 @@ def shard_count(lane, tests, requested, core_requested):
         raise ValueError(f'核心套件分片数必须位于 1 到 {MAX_SHARDS}:{core_requested}')
     if lane == 'targeted':
         return 1 if len(tests) <= 4 else 2
-    if lane == 'core':
+    if lane in ('core', 'focused'):
         return core_requested
     return requested
 
@@ -143,18 +244,25 @@ def main():
     repository = os.environ['GITHUB_REPOSITORY']
     config_name = 'uniauth.json' if repository.casefold() == 'cuhksz-itso-dev/uniauth' else 'ui.json'
     config = json.loads(Path(__file__).with_name(config_name).read_text())
-    tests, reason, lane = select(os.environ['GITHUB_EVENT_NAME'], os.environ['GITHUB_REPOSITORY'],
-                                 os.environ['PROFILE'], os.environ['RELIABLE'] == 'true',
-                                 json.loads(os.environ['FILES_JSON']), config,
-                                 Path(os.environ['GITHUB_WORKSPACE']))
     files = json.loads(os.environ['FILES_JSON'])
+    workspace = Path(os.environ['GITHUB_WORKSPACE'])
+    tests, reason, lane = select(os.environ['GITHUB_EVENT_NAME'], repository,
+                                 os.environ['PROFILE'], os.environ['RELIABLE'] == 'true',
+                                 files, config, workspace)
     reliable = os.environ['RELIABLE'] == 'true' and os.environ['GITHUB_EVENT_NAME'] == 'pull_request'
-    command = selected_command(repository, reliable, files, tests, os.environ['CHECK_COMMAND'],
-                               Path(os.environ['GITHUB_WORKSPACE']))
+    command = selected_command(repository, reliable, files, tests, os.environ['CHECK_COMMAND'], workspace)
+    if repository.casefold() == 'cuhksz-itso-dev/ui' and os.environ['PROFILE'] == 'lint':
+        selected = ui_unit_command(files, config, workspace, command) if reliable else None
+        if selected:
+            command, reason = selected
+            lane = 'targeted'
+            reason += '，保留静态检查、国际化和构建'
+        else:
+            reason = '按原配置执行全部单测'
     # 核心车道剔除了手册用例,也就失去了它们空转等待提供的 CPU 余量:双 worker 持续满负载时,
     # 滚动帧率、画布交互这类渲染性能敏感用例在 WebKit 上饥饿超时(首轮实测两片独立失败)。
     # 全量车道的手册用例天然提供余量,不受影响;核心车道按配置对指定浏览器收窄 worker 数。
-    if lane == 'core':
+    if lane in ('core', 'focused'):
         workers = config.get('core-workers', {}).get(os.environ['PROFILE'])
         if workers:
             command = re.sub(r'--workers=\d+', f'--workers={workers}', command)
@@ -170,11 +278,13 @@ def main():
                             int(config.get('core-shards') or MAX_SHARDS))
         output.write('selection=' + {'targeted': 'selected'}.get(lane, lane) + '\n')
         output.write(f'shard-count={count}\n')
-        matrix = {'include': [{'index': index} for index in range(1, count + 1)]}
+        matrix = shard_matrix(repository, os.environ['PROFILE'], reliable, count, command,
+                              targeted=lane == 'targeted' and os.environ['PROFILE'] == 'lint')
         output.write('shard-matrix=' + json.dumps(matrix, separators=(',', ':')) + '\n')
     print(reason)
     with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
-        summary.write('### 浏览器用例选择\n\n' + reason.replace('\n', ' ') + '\n\n')
+        title = '前端检查范围' if os.environ['PROFILE'] == 'lint' else '浏览器用例选择'
+        summary.write(f'### {title}\n\n' + reason.replace('\n', ' ') + '\n\n')
         summary.write('```json\n' + json.dumps(tests, ensure_ascii=True, indent=2) + '\n```\n')
 
 
