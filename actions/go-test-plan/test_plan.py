@@ -114,6 +114,33 @@ class PlanTest(unittest.TestCase):
                          sorted({'example/util', 'example/core', 'example/api',
                                  'example/cmd'}))
 
+    def test_opted_in_push_selects_only_affected_packages(self):
+        policy = dict(self.POLICY, **{'test-selection-on-push': True})
+        matrix, mode, _ = plan(policy, 'push', 'true', ['util/helper.go'], ROWS)
+        self.assertEqual(mode, 'affected')
+        selected = {pkg for leg in matrix['include'] for pkg in leg['packages'].split()}
+        self.assertEqual(selected, {'example/util', 'example/core', 'example/api', 'example/cmd'})
+
+        matrix, mode, _ = plan(policy, 'push', 'true', ['api/handler_test.go'], ROWS)
+        self.assertEqual(mode, 'affected')
+        self.assertEqual(matrix['include'], [{'index': 1, 'packages': 'example/api'}])
+
+    def test_opted_in_push_and_full_regression_keep_fallbacks(self):
+        policy = dict(self.POLICY, **{'test-selection-on-push': True})
+        for event, reliable, files in (
+                ('push', 'false', ['util/helper.go']),
+                ('push', 'true', ['go.mod']),
+                ('push', 'true', ['vendor/lib/source.go']),
+                ('push', 'true', ['hack/templates/dao_do.tpl']),
+                ('push', 'true', []),
+                ('schedule', 'true', ['util/helper.go']),
+                ('workflow_dispatch', 'true', ['util/helper.go'])):
+            with self.subTest(event=event, reliable=reliable, files=files):
+                matrix, mode, _ = plan(policy, event, reliable, files, ROWS)
+                self.assertEqual(mode, 'all')
+                selected = {pkg for leg in matrix['include'] for pkg in leg['packages'].split()}
+                self.assertEqual(selected, {row['path'] for row in ROWS})
+
     def test_unmapped_change_falls_back_to_all_shards(self):
         matrix, mode, _ = plan(self.POLICY, 'pull_request', 'true',
                                ['config.yaml'], ROWS)
