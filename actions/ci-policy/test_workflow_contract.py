@@ -84,6 +84,11 @@ class WorkflowContractTest(unittest.TestCase):
         # 分片序号只能通过集中命令尾部的 --shard 注入，且只在多片时追加。
         self.assertIn("--shard={0}/{1}", source)
         self.assertIn("needs.plan.outputs.shard-count != '1'", source)
+        # 两条执行路径都必须优先使用矩阵命令，否则矩阵拆分只对原生执行生效。
+        native = source.split('      - name: 执行前端检查\n', 1)[1].split('      - name: ', 1)[0]
+        container = source.split('      - name: 在预装浏览器环境执行完整检查\n', 1)[1].split('      - name: ', 1)[0]
+        for step in [native, container]:
+            self.assertIn('matrix.command || needs.plan.outputs.command', step)
         # 空执行防护在两条执行路径之后、制品上传之前。
         coverage_at = source.index('      - name: 校验分片执行覆盖')
         self.assertGreater(coverage_at, source.index('      - name: 执行前端检查'))
