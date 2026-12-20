@@ -184,7 +184,7 @@ jobs:
 
       - name: 运行 golangci-lint
         if: steps.plan.outputs.run == 'true'
-        uses: golangci/golangci-lint-action@v9.3.0
+        uses: golangci/golangci-lint-action@v10.0.0
         with:
           version: ${{ steps.policy.outputs.golangci-version }}
           working-directory: ${{ steps.policy.outputs.working-directory }}

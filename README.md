@@ -148,7 +148,7 @@ UI 的 lint profile 对可靠 PR 使用以下规则，其他事件及证据不�
 
 仓库可把 `go-test` 的 `single-runner` 置为 true，将全部分片合并为一个 matrix 项（检查按实际范围显示为「Go Test 定向」或「Go Test 全量」，检查列表由 N+2 条收敛为 3 条），由 `go-test-hosted/shards.py` 在同一 job 内并行执行各组：每组检出独立 `git worktree` 并以 `GO_TEST_GROUP_INDEX` 区分，prepare-command 逐组执行且其写入的 `$GITHUB_ENV` 仅作用于本组。需要数据库隔离的仓库应在 prepare-command 中按该变量派生库名（UniAuth 以 `_g<index>` 为后缀）；未派生且组间存在共享外部状态的仓库不得开启。使用 Git LFS 的仓库暂不适用，worktree 不携带 LFS 内容。非磁盘失败的回退步如实报告 `--- FAIL` 测试名而非笼统提示；磁盘不足但仓库未启用 DevPortal 回退时单独报错。公共仓库只能控制调用后的执行范围：业务入口若在 `on.paths` 中漏列文件，共享流程无法补启动该 workflow；doc-intelligence 的现有入口仍存在这一上游限制，需在业务仓库单独维护。Docker 的调用方若要缩小范围，也须按自己的 context 明确传参；本次不推测私有业务构建输入。
 
-维护范围策略时运行 `ci-scope`、`ci-e2e`、`ci-policy`、`go-test-plan` 的测试以及现有配置检查和 actionlint，并回放真实 PR 文件列表与 Playwright `--list` 核对选择结果；改变运行时测试行为须补相关浏览器执行。所有范围判断和选择的用例写入 Actions summary，便于区分定向执行、完整回退和跳过原因。
+维护范围策略时运行 `ci-scope`、`ci-e2e`、`ci-policy`、`go-test-plan` 的测试以及现有配置检查和 actionlint，并回放真实 PR 文件列表与 Playwright `--list` 核对选择结果；改变运行时测试行为须补相关浏览器执行。外部 Actions 固定为完整语义化版本，版本一致性和禁止浮动主版本由 `actions/ci-policy/test_workflow_contract.py` 校验；升级前核对 release notes 的破坏性变更和输入兼容性。所有范围判断和选择的用例写入 Actions summary，便于区分定向执行、完整回退和跳过原因。
 
 ### Cluster Helm 检查
 

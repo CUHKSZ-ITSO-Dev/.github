@@ -172,7 +172,7 @@ jobs:
 
       - name: 安装 Node.js
         if: needs.plan.outputs.dependencies-required != 'false'
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: ${{ steps.policy.outputs.node-version }}
           cache: ${{ steps.policy.outputs.package-manager }}
