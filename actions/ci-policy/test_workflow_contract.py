@@ -95,6 +95,26 @@ class WorkflowContractTest(unittest.TestCase):
         block = source.split('    - id: always\n', 1)[1].split('    - id: plan\n')[0]
         self.assertNotIn('predicate-quantifier:', block)
 
+    def test_external_actions_are_pinned_and_consistent(self):
+        versions = {}
+        paths = [*(ROOT / '.github/workflows').glob('*.yml'),
+                 *(ROOT / 'actions').glob('*/action.yml')]
+        for path in sorted(paths):
+            source = path.read_text()
+            for match in re.finditer(r'^\s*(?:-\s+)?uses:\s*(\S+)\s*$', source, re.M):
+                action = match.group(1)
+                if action.startswith(('./', 'CUHKSZ-ITSO-Dev/.github/')):
+                    continue
+                repo, sep, ref = action.rpartition('@')
+                self.assertTrue(sep, f'{path.relative_to(ROOT)} 引用了未固定版本的 Action：{action}')
+                self.assertRegex(ref, r'^v\d+\.\d+\.\d+$',
+                                 f'{path.relative_to(ROOT)} 的 Action 未固定完整版本：{action}')
+                versions.setdefault(repo, {}).setdefault(ref, []).append(
+                    path.relative_to(ROOT).as_posix())
+        self.assertTrue(versions)
+        for repo, refs in versions.items():
+            self.assertEqual(len(refs), 1, f'{repo} 在多个版本间漂移：{refs}')
+
 
 if __name__ == '__main__':
     unittest.main()

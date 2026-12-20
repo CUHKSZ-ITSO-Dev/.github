@@ -95,7 +95,7 @@ jobs:
 
       - name: 安装 uv
         if: steps.plan.outputs.run == 'true'
-        uses: astral-sh/setup-uv@v6
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
 

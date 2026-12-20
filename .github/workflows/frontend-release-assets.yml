@@ -126,24 +126,24 @@ jobs:
 
       - name: 安装 pnpm
         if: inputs.pnpm-version == ''
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@v6.1.1
 
       - name: 安装指定版本 pnpm
         if: inputs.pnpm-version != ''
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@v6.1.1
         with:
           version: ${{ inputs.pnpm-version }}
 
       - name: 安装 Node.js
         if: inputs.cache-dependency-path == ''
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: ${{ inputs.node-version }}
           cache: pnpm
 
       - name: 安装 Node.js 并配置缓存路径
         if: inputs.cache-dependency-path != ''
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: ${{ inputs.node-version }}
           cache: pnpm
