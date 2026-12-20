@@ -61,16 +61,32 @@ record_result() {
 
 select_merge_method() {
   local repository="$1"
-  local settings
-  settings="$(gh api "repos/${repository}" \
-    --jq '[.allow_squash_merge, .allow_merge_commit, .allow_rebase_merge] | @tsv')"
+  local default_branch="$2"
+  local repo_methods rules_json rule_methods method
 
-  case "${settings}" in
-    true$'\t'* ) printf '%s\n' squash ;;
-    false$'\t'true$'\t'* ) printf '%s\n' merge ;;
-    false$'\t'false$'\t'true ) printf '%s\n' rebase ;;
-    * ) return 1 ;;
-  esac
+  repo_methods="$(gh api "repos/${repository}" --jq '[
+    if .allow_squash_merge then "squash" else empty end,
+    if .allow_merge_commit then "merge" else empty end,
+    if .allow_rebase_merge then "rebase" else empty end
+  ] | join(" ")')"
+  rules_json="$(gh api "repos/${repository}/rules/branches/${default_branch}")"
+  rule_methods="$(jq -r '[
+      .[] | select(.type == "pull_request") | .parameters.allowed_merge_methods
+    ] as $rules |
+    if ($rules | length) == 0 then
+      []
+    else
+      [$rules[] | .[]] | unique | map(select(. as $method | all($rules[]; index($method))))
+    end | join(" ")' <<< "${rules_json}")"
+
+  for method in ${repo_methods}; do
+    if [[ -z "${rule_methods}" || " ${rule_methods} " == *" ${method} "* ]]; then
+      printf '%s\n' "${method}"
+      return 0
+    fi
+  done
+
+  return 1
 }
 
 for repository in "${repositories[@]}"; do
@@ -184,8 +200,8 @@ EOF
       --jq '.number')"
   fi
 
-  merge_method="$(select_merge_method "${repository}")" || {
-    record_result "${repository}" "失败" "仓库未启用任何 PR 合并方式，PR #${pull_number} 已保留"
+  merge_method="$(select_merge_method "${repository}" "${default_branch}")" || {
+    record_result "${repository}" "失败" "仓库或默认分支规则未允许任何 PR 合并方式，PR #${pull_number} 已保留"
     failed=1
     continue
   }

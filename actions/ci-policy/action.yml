@@ -156,6 +156,9 @@ outputs:
   test-selection:
     description: test-selection
     value: ${{ steps.resolve.outputs.test-selection }}
+  test-selection-on-push:
+    description: test-selection-on-push
+    value: ${{ steps.resolve.outputs.test-selection-on-push }}
   test-shards:
     description: test-shards
     value: ${{ steps.resolve.outputs.test-shards }}
