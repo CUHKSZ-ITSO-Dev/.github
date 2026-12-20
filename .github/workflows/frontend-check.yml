@@ -194,12 +194,12 @@ jobs:
         with:
           image: ${{ steps.policy.outputs.playwright-image }}
           working-directory: ${{ steps.policy.outputs.working-directory }}
-          command: ${{ needs.plan.outputs.command }}${{ needs.plan.outputs.shard-count != '1' && format(' --shard={0}/{1}', matrix.index, needs.plan.outputs.shard-count) || '' }}
+          command: ${{ matrix.command || needs.plan.outputs.command }}${{ needs.plan.outputs.shard-count != '1' && format(' --shard={0}/{1}', matrix.index, needs.plan.outputs.shard-count) || '' }}
 
       - name: 执行前端检查
         if: steps.policy.outputs.playwright-image == ''
         working-directory: ${{ steps.policy.outputs.working-directory }}
-        run: ${{ needs.plan.outputs.command }}${{ needs.plan.outputs.shard-count != '1' && format(' --shard={0}/{1}', matrix.index, needs.plan.outputs.shard-count) || '' }}
+        run: ${{ matrix.command || needs.plan.outputs.command }}${{ needs.plan.outputs.shard-count != '1' && format(' --shard={0}/{1}', matrix.index, needs.plan.outputs.shard-count) || '' }}
 
       - name: 校验分片执行覆盖
         if: success() && steps.policy.outputs.playwright-image != ''

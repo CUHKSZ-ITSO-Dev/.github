@@ -15,7 +15,7 @@ inputs:
     description: 原始完整命令
   test-shards:
     default: '1'
-    description: 全量执行时的浏览器分片数上限，定向选择始终回退单片
+    description: 全量检查的分片数，定向检查由选择器按范围决定
 outputs:
   dependencies-required:
     description: 是否需要安装工具链与依赖
@@ -27,7 +27,7 @@ outputs:
     description: 最终检查命令
     value: ${{ steps.select.outputs.command }}
   selection:
-    description: full 或 selected，是否存在已核验的定向选择
+    description: full、core、focused（复用核心分片的定向回归组）或 selected
     value: ${{ steps.select.outputs.selection }}
   shard-count:
     description: 实际分片数
