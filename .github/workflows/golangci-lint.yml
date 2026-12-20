@@ -3,6 +3,11 @@ name: golangci-lint
 on:
   workflow_call:
     inputs:
+      check-profile:
+        required: false
+        type: string
+        default: ""
+        description: 集中配置中的检查配置名称（多配置仓库使用）
       working-directory:
         required: false
         type: string
@@ -89,6 +94,7 @@ jobs:
         uses: CUHKSZ-ITSO-Dev/.github/actions/ci-policy@main
         with:
           kind: golangci-lint
+          profile: ${{ inputs.check-profile }}
           legacy-inputs: ${{ toJSON(inputs) }}
 
       - name: 开始资源采样

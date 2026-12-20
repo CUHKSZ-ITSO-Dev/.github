@@ -36,11 +36,14 @@ class PolicyTest(unittest.TestCase):
         for repo, config in self.policy['repositories'].items():
             if 'go-test' not in config:
                 continue
-            with self.subTest(repo=repo):
-                expected = repo == 'CUHKSZ-ITSO-Dev/Chat'
-                result = resolve(repo, 'go-test',
-                                 {'test-selection-on-push': not expected}, self.policy)
-                self.assertIs(result['test-selection-on-push'], expected)
+            profiles = config['go-test'].get('profiles') or {'': ''}
+            for profile in profiles:
+                with self.subTest(repo=repo, profile=profile):
+                    expected = repo == 'CUHKSZ-ITSO-Dev/Chat'
+                    result = resolve(repo, 'go-test',
+                                     {'test-selection-on-push': not expected}, self.policy,
+                                     '' if profile == '' else profile)
+                    self.assertIs(result['test-selection-on-push'], expected)
 
     def test_disk_headroom_is_central_and_repository_specific(self):
         for repo, expected in [('Chat', 20), ('open-platform', 20), ('UniAuth', 8)]:
@@ -82,18 +85,32 @@ class PolicyTest(unittest.TestCase):
         for path in ['migrations/postgres/**', 'manifest/migrations/**', 'Dockerfile']:
             self.assertIn(path, result['changed-paths'])
 
-    def test_docs_and_rag_have_their_existing_quality_commands(self):
-        docs = resolve('CUHKSZ-ITSO-Dev/Docs', 'frontend-check',
-                       {'check-command': 'true'}, self.policy)
-        self.assertEqual(docs['working-directory'], 'web')
-        self.assertIn('pnpm run typecheck', docs['check-command'])
-        self.assertIn('pnpm test', docs['check-command'])
-        rag = resolve('CUHKSZ-ITSO-Dev/rag', 'python-uv-check',
-                      {'sync-command': 'uv sync --extra dev --frozen',
-                       'check-command': 'uv run pytest -q tests/contract tests/unit'}, self.policy)
-        self.assertIn('--extra dev', rag['sync-command'])
-        self.assertIn('tests/contract tests/unit', rag['check-command'])
-        self.assertIn('app/**', rag['changed-paths'])
+    def test_docs_and_rag_are_not_in_shared_pr_policy(self):
+        # 两个仓库只复用镜像发布、GitOps 或清理流程，没有共享 PR 检查。
+        for repo in ['CUHKSZ-ITSO-Dev/Docs', 'CUHKSZ-ITSO-Dev/rag']:
+            self.assertNotIn(repo, self.policy['repositories'])
+
+    def test_all_shared_pr_callers_are_registered(self):
+        expected = {
+            'CUHKSZ-ITSO-Dev/Chat': {'go-test', 'golangci-lint', 'migration-check', 'migration-files'},
+            'CUHKSZ-ITSO-Dev/UniAuth': {'frontend-check', 'go-test', 'golangci-lint',
+                                        'migration-check', 'migration-files'},
+            'CUHKSZ-ITSO-Dev/open-platform': {'go-test', 'golangci-lint',
+                                              'migration-check', 'migration-files'},
+            'CUHKSZ-ITSO-Dev/UI': {'frontend-check'},
+            'CUHKSZ-ITSO-Dev/doc-intelligence': {'python-uv-check',
+                                                 'python-uv-redis-rabbitmq-check'},
+            'CUHKSZ-ITSO-Dev/WebSearch': {'python-uv-check'},
+            'CUHKSZ-ITSO-Dev/Cluster': {'helm-check'},
+            'CUHKSZ-ITSO-Dev/Doubao-Speech-Service': {'go-test', 'migration-files'},
+            'CUHKSZ-ITSO-Dev/Gateway': {'golangci-lint', 'frontend-check'},
+            'CUHKSZ-ITSO-Dev/ITSM': {'frontend-check'},
+            'CUHKSZ-ITSO-Dev/ModelRouter': {'go-test', 'golangci-lint',
+                                            'frontend-check', 'python-uv-check'},
+            'CUHKSZ-ITSO-Dev/docparse': {'python-uv-check'},
+        }
+        self.assertEqual({repo: set(kinds) for repo, kinds in self.policy['repositories'].items()},
+                         expected)
 
     def test_new_pr_database_regressions_export_the_prepared_database(self):
         for repo, variables, database in [
@@ -208,29 +225,133 @@ class PolicyTest(unittest.TestCase):
         self.assertTrue(result['full-rollback'])
         self.assertIn('assert_postgres_schema.sql', result['binary-check-command'])
 
-    def test_python_scope_is_central_but_execution_contract_is_preserved(self):
-        for kind in ['python-uv-check', 'python-uv-redis-rabbitmq-check']:
+    def test_python_scope_and_execution_are_central(self):
+        for kind, command in [
+            ('python-uv-check', 'uv run pytest -q -m unit'),
+            ('python-uv-redis-rabbitmq-check', 'uv run pytest -q -m "integration and not slow"'),
+        ]:
             result = resolve('CUHKSZ-ITSO-Dev/doc-intelligence', kind,
                              {'changed-paths': 'never/**', 'ignored-paths': '**/*',
-                              'skip-draft-pr': False, 'check-command': 'uv run pytest -m unit',
-                              'python-version': '3.13', 'env-vars': 'ENABLE_LLM=false'}, self.policy)
+                              'skip-draft-pr': False, 'check-command': 'true',
+                              'sync-command': 'true', 'python-version': '3.13',
+                              'env-vars': 'ENABLE_LLM=false'}, self.policy)
             self.assertIn('app/**', result['changed-paths'])
             self.assertIn('**/*.py', result['changed-paths'])
             self.assertEqual(result['ignored-paths'], '')
             self.assertTrue(result['skip-draft-pr'])
-            self.assertEqual(result['check-command'], 'uv run pytest -m unit')
+            self.assertEqual(result['check-command'], command)
+            self.assertEqual(result['sync-command'], 'uv sync --dev --frozen')
             self.assertEqual(result['python-version'], '3.13')
-            self.assertEqual(result['env-vars'], 'ENABLE_LLM=false')
+            self.assertIn('ENABLE_LLM=false', result['env-vars'])
 
     def test_unmanaged_python_callers_keep_their_scope(self):
         result = resolve('Example/Python', 'python-uv-check',
                          {'changed-paths': 'src/**', 'check-command': 'uv run pytest'}, self.policy)
         self.assertEqual(result['changed-paths'], 'src/**')
+        self.assertEqual(result['check-command'], 'uv run pytest')
 
     def test_websearch_exclusions_use_or_with_excludes(self):
         result = resolve('CUHKSZ-ITSO-Dev/WebSearch', 'python-uv-check', {}, self.policy)
         self.assertEqual(result['predicate-quantifier'], 'some-with-excludes')
         self.assertIn('docs/**', result['ignored-paths'])
+
+
+    def test_every_managed_check_resolves_without_legacy_inputs(self):
+        required = {
+            'go-test': ['working-directory', 'changed-paths'],
+            'golangci-lint': ['working-directory', 'golangci-version', 'changed-paths'],
+            'frontend-check': ['working-directory', 'node-version', 'pnpm-version', 'check-command'],
+            'migration-check': ['working-directory', 'migrate-version'],
+            'python-uv-check': ['python-version', 'sync-command', 'check-command', 'changed-paths'],
+            'python-uv-redis-rabbitmq-check': ['python-version', 'sync-command', 'check-command', 'changed-paths'],
+            'helm-check': ['helm-version', 'check-command'],
+        }
+        for repo, kinds in self.policy['repositories'].items():
+            for kind, config in kinds.items():
+                if kind == 'migration-files':
+                    continue
+                with self.subTest(repo=repo, kind=kind):
+                    profiles = config.get('profiles') or {'': None}
+                    for profile in profiles:
+                        if profile == 'legacy-chromium':
+                            continue
+                        result = resolve(repo, kind, {}, self.policy, profile)
+                        for key in required[kind]:
+                            self.assertTrue(result.get(key), f'{repo}/{kind}/{profile} 缺少 {key}')
+
+    def test_gateway_and_itsm_frontends_are_central(self):
+        for profile, directory in [('login-page', 'resource/template/login-page'),
+                                   ('login-legacy', 'resource/template/login-legacy')]:
+            result = resolve('CUHKSZ-ITSO-Dev/Gateway', 'frontend-check',
+                             {'working-directory': 'other', 'check-command': 'true',
+                              'node-version': '20'}, self.policy, profile)
+            self.assertEqual(result['working-directory'], directory)
+            self.assertEqual(result['node-version'], '22')
+            self.assertEqual(result['install-command'], 'npm ci')
+            self.assertIn('PARCEL_WORKERS=0 npm run build', result['check-command'])
+        lint = resolve('CUHKSZ-ITSO-Dev/Gateway', 'golangci-lint',
+                       {'changed-paths': 'never/**', 'golangci-version': 'v1'}, self.policy)
+        self.assertIn('.github/workflows/lint.yml', lint['changed-paths'])
+        self.assertEqual(lint['golangci-version'], 'v2.14.0')
+        itsm = resolve('CUHKSZ-ITSO-Dev/ITSM', 'frontend-check',
+                       {'check-command': 'true', 'changed-paths': 'never/**',
+                        'playwright-browsers': '', 'node-version': '20'}, self.policy)
+        self.assertEqual(itsm['working-directory'], 'frontend')
+        self.assertEqual(itsm['playwright-browsers'], 'chromium')
+        self.assertEqual(itsm['node-version'], '26')
+        self.assertIn('GOTOOLCHAIN=auto go -C .. test -race ./...', itsm['check-command'])
+
+    def test_modelrouter_profiles_by_invocation(self):
+        for profile, directory, flags in [
+            ('dashboard', 'dashboard/backend', '-timeout 30m'),
+            ('operator', 'deploy/operator', '-timeout 15m'),
+            ('router', 'src/semantic-router', '-timeout 30m'),
+        ]:
+            result = resolve('CUHKSZ-ITSO-Dev/ModelRouter', 'go-test',
+                             {'working-directory': 'other', 'test-flags': 'true',
+                              'changed-paths': 'never/**'}, self.policy, profile)
+            self.assertEqual(result['working-directory'], directory)
+            self.assertEqual(result['test-flags'], flags)
+            self.assertNotEqual(result['changed-paths'], 'never/**')
+        for profile, directory in [('router', 'src/semantic-router'),
+                                   ('dashboard', 'dashboard/backend')]:
+            result = resolve('CUHKSZ-ITSO-Dev/ModelRouter', 'golangci-lint',
+                             {'working-directory': 'other', 'changed-paths': 'never/**'},
+                             self.policy, profile)
+            self.assertEqual(result['working-directory'], directory)
+            self.assertNotEqual(result['changed-paths'], 'never/**')
+        frontend = resolve('CUHKSZ-ITSO-Dev/ModelRouter', 'frontend-check',
+                           {'check-command': 'true', 'working-directory': 'other'}, self.policy)
+        self.assertEqual(frontend['working-directory'], 'dashboard/frontend')
+        self.assertEqual(frontend['package-manager'], 'npm')
+        self.assertIn('npm run lint', frontend['check-command'])
+        python = resolve('CUHKSZ-ITSO-Dev/ModelRouter', 'python-uv-check',
+                         {'check-command': 'true', 'python-version': '3.10',
+                          'changed-paths': 'never/**'}, self.policy)
+        self.assertEqual(python['working-directory'], 'src/vllm-sr')
+        self.assertEqual(python['python-version'], '3.12')
+        self.assertEqual(python['check-command'].strip(), 'uv run pytest -q')
+
+    def test_docparse_lint_and_two_python_test_builds_are_central(self):
+        for profile, marker in [('lint', 'ruff check'),
+                                ('test-freethreaded', '3.14+freethreaded'),
+                                ('test-default', 'uv venv --python 3.14')]:
+            result = resolve('CUHKSZ-ITSO-Dev/docparse', 'python-uv-check',
+                             {'check-command': 'true', 'sync-command': 'true',
+                              'changed-paths': 'never/**'}, self.policy, profile)
+            text = result['check-command'] + result['sync-command']
+            self.assertIn(marker, text)
+            self.assertNotEqual(result['changed-paths'], 'never/**')
+        with self.assertRaises(ValueError):
+            resolve('CUHKSZ-ITSO-Dev/docparse', 'python-uv-check', {}, self.policy, 'unknown')
+        with self.assertRaises(ValueError):
+            resolve('CUHKSZ-ITSO-Dev/Gateway', 'frontend-check', {}, self.policy, 'unknown')
+
+    def test_legacy_branches_without_profile_keep_old_behavior(self):
+        result = resolve('CUHKSZ-ITSO-Dev/Gateway', 'frontend-check',
+                         {'working-directory': 'legacy', 'check-command': 'true'}, self.policy)
+        self.assertEqual(result['working-directory'], 'legacy')
+        self.assertEqual(result['check-command'], 'true')
 
 
 if __name__ == '__main__':
