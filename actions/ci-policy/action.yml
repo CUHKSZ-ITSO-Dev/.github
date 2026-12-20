@@ -1,5 +1,5 @@
 name: 统一 CI 配置
-description: 集中管理指定仓库的检查参数；旧入口参数不覆盖集中配置。
+description: 集中管理共享调用仓库的检查参数；旧入口参数不覆盖集中配置。
 inputs:
   kind:
     required: true
@@ -7,10 +7,10 @@ inputs:
   profile:
     required: false
     default: ""
-    description: 集中配置中的检查配置名称
+    description: 集中配置中的检查配置名称（多配置仓库使用）
   legacy-inputs:
     required: true
-    description: 未纳管仓库原有参数
+    description: 未登记仓库或旧入口原有参数
 outputs:
   helm-version:
     description: Helm 检查版本
@@ -18,6 +18,12 @@ outputs:
   python-version:
     description: Python 检查版本
     value: ${{ steps.resolve.outputs.python-version }}
+  sync-command:
+    description: 依赖安装命令
+    value: ${{ steps.resolve.outputs.sync-command }}
+  env-vars:
+    description: 运行前注入的环境变量
+    value: ${{ steps.resolve.outputs.env-vars }}
   minimum-free-disk-gib:
     description: 缓存恢复后目标剩余磁盘空间 GiB
     value: ${{ steps.resolve.outputs.minimum-free-disk-gib }}

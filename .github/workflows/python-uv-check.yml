@@ -3,9 +3,15 @@ name: 常规 Python uv 检查
 on:
   workflow_call:
     inputs:
-      python-version:
-        required: true
+      check-profile:
+        required: false
         type: string
+        default: ""
+        description: 集中配置中的检查配置名称（多配置仓库使用）
+      python-version:
+        required: false
+        type: string
+        default: ""
       working-directory:
         required: false
         type: string
@@ -15,8 +21,9 @@ on:
         type: string
         default: "uv sync --dev --frozen"
       check-command:
-        required: true
+        required: false
         type: string
+        default: ""
       changed-paths:
         required: false
         type: string
@@ -76,7 +83,14 @@ jobs:
         uses: CUHKSZ-ITSO-Dev/.github/actions/ci-policy@main
         with:
           kind: python-uv-check
+          profile: ${{ inputs.check-profile }}
           legacy-inputs: ${{ toJSON(inputs) }}
+
+      - name: 校验集中检查配置
+        if: steps.policy.outputs.python-version == '' || steps.policy.outputs.check-command == ''
+        run: |
+          echo "::error::Python 检查缺少 python-version 或 check-command"
+          exit 1
 
       - name: 判断检查范围
         id: plan
@@ -103,12 +117,12 @@ jobs:
         if: steps.plan.outputs.run == 'true'
         uses: actions/setup-python@v7.1.0
         with:
-          python-version: ${{ inputs.python-version }}
+          python-version: ${{ steps.policy.outputs.python-version }}
 
       - name: 加载环境变量
-        if: steps.plan.outputs.run == 'true' && inputs.env-vars != ''
+        if: steps.plan.outputs.run == 'true' && steps.policy.outputs.env-vars != ''
         env:
-          ENV_VARS: ${{ inputs.env-vars }}
+          ENV_VARS: ${{ steps.policy.outputs.env-vars }}
         run: |
           set -euo pipefail
           while IFS= read -r line; do
@@ -118,13 +132,13 @@ jobs:
 
       - name: 安装依赖
         if: steps.plan.outputs.run == 'true'
-        working-directory: ${{ inputs.working-directory }}
-        run: ${{ inputs.sync-command }}
+        working-directory: ${{ steps.policy.outputs.working-directory }}
+        run: ${{ steps.policy.outputs.sync-command }}
 
       - name: 执行 Python 检查
         if: steps.plan.outputs.run == 'true'
-        working-directory: ${{ inputs.working-directory }}
-        run: ${{ inputs.check-command }}
+        working-directory: ${{ steps.policy.outputs.working-directory }}
+        run: ${{ steps.policy.outputs.check-command }}
 
       - name: 跳过 Python 检查
         if: steps.plan.outputs.run != 'true'

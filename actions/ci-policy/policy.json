@@ -83,18 +83,28 @@
       "cgo-library-dir": ""
     },
     "python-uv-check": {
+      "python-version": "",
+      "working-directory": ".",
+      "sync-command": "uv sync --dev --frozen",
+      "check-command": "",
       "changed-paths": "**/*\n",
       "ignored-paths": "",
       "always-run-paths": "",
       "predicate-quantifier": "some",
-      "skip-draft-pr": true
+      "skip-draft-pr": true,
+      "env-vars": ""
     },
     "python-uv-redis-rabbitmq-check": {
+      "python-version": "",
+      "working-directory": ".",
+      "sync-command": "uv sync --dev --frozen",
+      "check-command": "",
       "changed-paths": "**/*\n",
       "ignored-paths": "",
       "always-run-paths": "",
       "predicate-quantifier": "some",
-      "skip-draft-pr": true
+      "skip-draft-pr": true,
+      "env-vars": "REDIS_URL=redis://localhost:6379\nRABBITMQ_URL=amqp://guest:guest@localhost:5672/\n"
     },
     "helm-check": {
       "helm-version": "v4.3.0",
@@ -276,17 +286,25 @@
     },
     "CUHKSZ-ITSO-Dev/doc-intelligence": {
       "python-uv-check": {
-        "scope-only": true,
+        "python-version": "3.13",
+        "sync-command": "uv sync --dev --frozen",
+        "env-vars": "ENABLE_LLM=false\nOTEL_ENABLED=false\n",
+        "check-command": "uv run pytest -q -m unit",
         "changed-paths": "app/**\nparser/**\nprotos/**\ntests/**\npyproject.toml\nuv.lock\n.python-version\nconftest.py\npytest.ini\nruff.toml\n.ruff.toml\nsetup.cfg\n**/*.py\n**/*.proto\n.env\n.coveragerc\n.github/workflows/ci-tests.yml\n"
       },
       "python-uv-redis-rabbitmq-check": {
-        "scope-only": true,
+        "python-version": "3.13",
+        "sync-command": "uv sync --dev --frozen",
+        "env-vars": "ENABLE_LLM=false\nOTEL_ENABLED=false\nREDIS_URL=redis://localhost:6379\nRABBITMQ_URL=amqp://guest:guest@localhost:5672/\n",
+        "check-command": "uv run pytest -q -m \"integration and not slow\"",
         "changed-paths": "app/**\nparser/**\nprotos/**\ntests/**\npyproject.toml\nuv.lock\n.python-version\nconftest.py\npytest.ini\nruff.toml\n.ruff.toml\nsetup.cfg\n**/*.py\n**/*.proto\n.env\n.coveragerc\n.github/workflows/ci-tests.yml\n"
       }
     },
     "CUHKSZ-ITSO-Dev/WebSearch": {
       "python-uv-check": {
-        "scope-only": true,
+        "python-version": "3.14",
+        "sync-command": "uv sync --dev",
+        "check-command": "uv run ruff check .\nuv run pytest\n",
         "ignored-paths": "docs/**\nREADME.md\nLICENSE\n.github/workflows/**\n",
         "predicate-quantifier": "some-with-excludes"
       }
@@ -312,19 +330,126 @@
         "test-selection": true
       }
     },
-    "CUHKSZ-ITSO-Dev/Docs": {
+    "CUHKSZ-ITSO-Dev/Gateway": {
+      "golangci-lint": {
+        "go-version-file": "go.mod",
+        "changed-paths": "**/*.go\ngo.mod\n**/go.mod\ngo.sum\n**/go.sum\n.golangci.yml\n**/.golangci.yml\n.golangci.yaml\n**/.golangci.yaml\n.github/workflows/lint.yml\n"
+      },
       "frontend-check": {
-        "working-directory": "web",
-        "pnpm-version": "12.8.1",
-        "cache-dependency-path": "web/pnpm-lock.yaml",
-        "changed-paths": "web/**\n.github/workflows/frontend-check.yml\n",
-        "check-command": "pnpm run typecheck\npnpm test\n"
+        "profiles": {
+          "login-page": {
+            "working-directory": "resource/template/login-page",
+            "node-version": "22",
+            "package-manager": "npm",
+            "cache-dependency-path": "resource/template/login-page/package-lock.json",
+            "changed-paths": "resource/template/login-page/**\ninternal/service/auth/login/**\n.github/workflows/loginPageBuildCheck.yaml\n",
+            "install-command": "npm ci",
+            "check-command": "PARCEL_WORKERS=0 npm run build && git diff --exit-code -- ../../../internal/service/auth/login && git status --porcelain -- ../../../internal/service/auth/login | (! grep .)"
+          },
+          "login-legacy": {
+            "working-directory": "resource/template/login-legacy",
+            "node-version": "22",
+            "package-manager": "npm",
+            "cache-dependency-path": "resource/template/login-legacy/package-lock.json",
+            "changed-paths": "resource/template/login-legacy/**\ninternal/service/auth/login-legacy/**\n.github/workflows/loginPageBuildCheck.yaml\n",
+            "install-command": "npm ci",
+            "check-command": "PARCEL_WORKERS=0 npm run build && git diff --exit-code -- ../../../internal/service/auth/login-legacy && git status --porcelain -- ../../../internal/service/auth/login-legacy | (! grep .)"
+          }
+        }
       }
     },
-    "CUHKSZ-ITSO-Dev/rag": {
+    "CUHKSZ-ITSO-Dev/ITSM": {
+      "frontend-check": {
+        "working-directory": "frontend",
+        "node-version": "26",
+        "pnpm-version": "12.4.2",
+        "cache-dependency-path": "frontend/pnpm-lock.yaml",
+        "changed-paths": "frontend/**\ninternal/**\ncmd/**\ngo.mod\ngo.sum\ndocs/规范/**\ndocs/维护手册.md\nAGENTS.md\nhooks/pre-commit\n.github/workflows/frontend-build.yml\n.github/workflows/frontend-lint.yml\n",
+        "playwright-browsers": "chromium",
+        "check-command": "GOTOOLCHAIN=auto go -C .. test -race ./...\nGOTOOLCHAIN=auto go -C .. vet ./...\npnpm run check\n"
+      }
+    },
+    "CUHKSZ-ITSO-Dev/ModelRouter": {
+      "go-test": {
+        "profiles": {
+          "dashboard": {
+            "working-directory": "dashboard/backend",
+            "go-version-file": "dashboard/backend/go.mod",
+            "cache-dependency-path": "dashboard/backend/go.sum",
+            "test-flags": "-timeout 30m",
+            "changed-paths": "dashboard/backend/**\ndashboard/wasm/**\ndashboard/backend/go.mod\ndashboard/backend/go.sum\nsrc/semantic-router/**\ngo.mod\nconfig/**\n"
+          },
+          "operator": {
+            "working-directory": "deploy/operator",
+            "go-version-file": "deploy/operator/go.mod",
+            "cache-dependency-path": "deploy/operator/go.sum",
+            "test-flags": "-timeout 15m",
+            "changed-paths": "deploy/operator/**\ndeploy/operator/go.mod\ndeploy/operator/go.sum\nsrc/semantic-router/**\ngo.mod\nconfig/**\n"
+          },
+          "router": {
+            "working-directory": "src/semantic-router",
+            "go-version-file": "src/semantic-router/go.mod",
+            "cache-dependency-path": "src/semantic-router/go.sum",
+            "test-flags": "-timeout 30m",
+            "changed-paths": "src/semantic-router/**\ngo.mod\nsrc/semantic-router/go.mod\nsrc/semantic-router/go.sum\nconfig/**\ntools/codegen/**\ntools/docker/**\n"
+          }
+        }
+      },
+      "golangci-lint": {
+        "profiles": {
+          "router": {
+            "working-directory": "src/semantic-router",
+            "go-version-file": "src/semantic-router/go.mod",
+            "cache-dependency-path": "src/semantic-router/go.sum",
+            "changed-paths": "src/semantic-router/**\ngo.mod\nsrc/semantic-router/go.mod\nsrc/semantic-router/go.sum\n.golangci.yml\nconfig/**\n"
+          },
+          "dashboard": {
+            "working-directory": "dashboard/backend",
+            "go-version-file": "dashboard/backend/go.mod",
+            "cache-dependency-path": "dashboard/backend/go.sum",
+            "changed-paths": "dashboard/backend/**\ndashboard/backend/go.mod\ndashboard/backend/go.sum\nsrc/semantic-router/**\ngo.mod\n.golangci.yml\nconfig/**\n"
+          }
+        }
+      },
+      "frontend-check": {
+        "working-directory": "dashboard/frontend",
+        "package-manager": "npm",
+        "cache-dependency-path": "dashboard/frontend/package-lock.json",
+        "install-command": "npm ci --no-audit --no-fund",
+        "check-command": "npm run lint\nnpm run build\n",
+        "changed-paths": "dashboard/frontend/**\n.github/workflows/frontend-check.yml\n"
+      },
       "python-uv-check": {
-        "scope-only": true,
-        "changed-paths": "app/**\ntests/**\npackages/**\nprotos/**\nmain.py\npyproject.toml\nuv.lock\npytest.ini\nalembic.ini\n.github/workflows/ci.yml\n"
+        "python-version": "3.12",
+        "working-directory": "src/vllm-sr",
+        "sync-command": "uv sync --frozen --extra dev",
+        "check-command": "uv run pytest -q\n",
+        "changed-paths": "src/vllm-sr/**\nsrc/semantic-router/**\nconfig/**\ndeploy/helm/**\ndashboard/**\nMakefile\ntools/**\n.github/workflows/python-check.yml\n",
+        "ignored-paths": "**/*.md\n**/__pycache__/**\n"
+      }
+    },
+    "CUHKSZ-ITSO-Dev/docparse": {
+      "python-uv-check": {
+        "profiles": {
+          "lint": {
+            "python-version": "3.14",
+            "sync-command": "uv venv --python 3.14+freethreaded\nuv pip install -e \".[dev]\"\n",
+            "check-command": ".venv/bin/ruff check .\n.venv/bin/ruff format --check .\n.venv/bin/ty check src/\n# kustomize 不允许引用 kustomization 目录之外的文件，tika 配置每个 overlay\n# 只能各复制一份。漂移会让「本地跑通的配置」和「集群里跑的配置」悄悄不一致。\n# 遍历而不是逐条列举：新加 overlay 时忘了在这里补一行，就等于新 overlay 不设防。\nfor copy in manifest/deploy/kustomize/overlays/*/tika-config.json; do\n  echo \"比对 $copy\"\n  diff -u deploy/tika/tika-config.json \"$copy\"\ndone\n",
+            "changed-paths": "**/*.py\npyproject.toml\ndeploy/tika/**\nmanifest/**\n.github/workflows/lint.yml\n"
+          },
+          "test-freethreaded": {
+            "python-version": "3.14",
+            "check-command": ".venv/bin/python -m pytest -q\n",
+            "changed-paths": "**/*.py\npyproject.toml\n.github/workflows/test.yml\n",
+            "sync-command": "uv venv --python 3.14+freethreaded\nuv pip install -e \".[dev]\"\n"
+          },
+          "test-default": {
+            "python-version": "3.14",
+            "check-command": ".venv/bin/python -m pytest -q\n",
+            "changed-paths": "**/*.py\npyproject.toml\n.github/workflows/test.yml\n",
+            "sync-command": "uv venv --python 3.14\nuv pip install -e \".[dev]\"\n"
+          }
+        }
       }
     }
   }

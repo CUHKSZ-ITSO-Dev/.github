@@ -13,16 +13,19 @@ def resolve(repository, kind, legacy, policy, profile=""):
         if kind not in repositories[repository]:
             raise ValueError(f'仓库未配置检查类型：{repository}/{kind}')
         config = repositories[repository][kind].copy()
-        if config.pop('scope-only', False):
-            # Python callers retain their execution contract; only the scope is central.
-            execution = {key: value for key, value in legacy.items() if key not in defaults}
-            return defaults | execution | config
         profiles = config.pop('profiles', {})
         legacy_profiles = config.pop('legacy-profiles', {})
         if profiles:
-            # Old UI entries select a fixed migration profile by browser only;
-            # their commands, versions and skip flags still cannot override policy.
-            selected = profile or legacy_profiles.get(legacy.get('playwright-browsers', ''))
+            selected = profile
+            if not selected:
+                # 旧 UI 入口只按 playwright-browsers 选择固定兼容配置。
+                selected = legacy_profiles.get(legacy.get('playwright-browsers', ''))
+            if selected is None:
+                if legacy_profiles or profile:
+                    raise ValueError(f'仓库未配置检查配置：{repository}/{kind}/{profile}')
+                # 多配置仓库的旧分支尚未传 check-profile 时保留原调用参数，
+                # 合入新的薄入口后统一按集中配置执行。
+                return defaults | {key: value for key, value in legacy.items() if key in defaults}
             if selected not in profiles or (profile and selected == 'legacy-chromium'):
                 raise ValueError(f'仓库未配置检查配置：{repository}/{kind}/{selected}')
             config |= profiles[selected]
@@ -31,8 +34,8 @@ def resolve(repository, kind, legacy, policy, profile=""):
         # Ignore every caller override, including empty commands and skip flags.
         return defaults | config
     if profile:
-        raise ValueError(f'未纳管仓库不支持检查配置：{repository}/{profile}')
-    return defaults | legacy
+        raise ValueError(f'未登记仓库不支持检查配置：{repository}/{profile}')
+    return defaults | {key: value for key, value in legacy.items() if key in defaults}
 
 
 def main():
