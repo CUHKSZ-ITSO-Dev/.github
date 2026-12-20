@@ -197,8 +197,10 @@ def plan(policy, event_name, reliable, files, rows, workspace=None):
     targets = {row['path'] for row in rows}
     mode, reason = 'all', f'全部分片 {len(rows)} 个包'
     if truthy(policy.get('test-selection')):
-        if event_name != 'pull_request':
-            reason = '非 PR 事件：全量'
+        can_select = event_name == 'pull_request' or (
+            event_name == 'push' and truthy(policy.get('test-selection-on-push')))
+        if not can_select:
+            reason = '当前事件未启用定向测试：全量'
         elif reliable != 'true':
             reason = '变更证据不足：全量'
         elif not isinstance(files, list) or any(not isinstance(f, str) for f in files) or not files:

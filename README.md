@@ -105,7 +105,7 @@ UI 的三个浏览器在 PR 上按下文的已核验映射选择用例；未映�
 ### 检查范围与等待时间
 
 - Chat、UniAuth、open-platform、UI 仅修改业务 CI 调用入口时，不再启动 Go 测试、lint、前端依赖安装或迁移数据库；PR 规范检查通过 actionlint 验证改动的工作流。检查名称保持不变，无相关改动的检查成功返回，避免 required check 一直等待。集中配置或共享执行器修改在本仓库运行配置、路径选择、提交规范、磁盘策略测试和 actionlint；修改实际测试行为后还须按受影响仓库验证完整测试。
-- Go 测试关注源码、模块依赖、工作区、迁移 SQL、测试夹具及仓库使用的嵌入资源；linter 配置仅触发 lint。UniAuth lint 不再因普通后端文档变化而运行。开启 `test-selection` 的仓库按 `go list` 依赖闭包（含 TestImports / XTestImports / go:embed / testdata 归属）选择受影响包执行测试；无法归属包目录的变更文件先在全部 Go 源码中查找带引号的路径字面量（`os.ReadFile` 等运行时读取），命中后以引用方包为种子；仍无归属的嵌套模块文件和 `selection-ignored-paths` 列出的无证据路径（文档、CI 配置等集中配置项）跳过，其余未映射文件一律回退全量。依赖、工作区、vendor、证据不足或非 PR 事件同样回退全量，不按单个修改文件猜测依赖范围。
+- Go 测试关注源码、模块依赖、工作区、迁移 SQL、测试夹具及仓库使用的嵌入资源；linter 配置仅触发 lint。UniAuth lint 不再因普通后端文档变化而运行。开启 `test-selection` 的仓库按 `go list` 依赖闭包（含 TestImports / XTestImports / go:embed / testdata 归属）选择受影响包执行测试；无法归属包目录的变更文件先在全部 Go 源码中查找带引号的路径字面量（`os.ReadFile` 等运行时读取），命中后以引用方包为种子；仍无归属的嵌套模块文件和 `selection-ignored-paths` 列出的无证据路径（文档、CI 配置等集中配置项）跳过，其余未映射文件一律回退全量。依赖、工作区、vendor 或证据不足均回退全量。Chat 的默认分支推送也启用定向选包，先核对推送前后提交和完整文件差异（包含删除和重命名前后路径）；普通快进推送能核对完整时按依赖闭包执行。其他仓库的推送及手动、定时触发继续跑全量。
 - PR 规范检查和本仓库配置检查使用 `ubuntu-slim`。提交消息沿用 commitlint 19 的 conventional 规则及仓库 `commitlint.config.mjs`，使用锁定的 npm 依赖缓存，去掉 Docker 镜像下载、完整 Git 历史和短任务资源采样。提交数量仍限制在 1–30 个，描述小节要求不变。
 - Go 测试在 PR 无相关改动时不 checkout 业务代码；执行测试时使用浅 checkout。Go 缓存按工具链版本区分，编译缓存允许同键前缀回退以覆盖依赖升级场景，模块下载缓存按依赖锁定文件为键。数据库镜像在 checkout 后后台预拉取，就绪等待隐藏在 Go 安装与编译期间。Python 检查开启 uv 缓存。前端、Python 与未纳管仓库原有自定义命令和路径参数保留；Redis/RabbitMQ 集成测试继续需要完整 runner 和服务，不能改用 slim。
 - 各检查只取消同一 PR、同一调用工作流和同一入参组合的过期任务；push 不自动取消。带参共享检查工作流（Go Test、golangci-lint、迁移、Docker 构建、前端、两种 Python 检查）的并发组统一以 `actions/concurrency-key` 对全部入参计算的调用指纹结尾：同一调用工作流以不同入参（如不同检查命令、浏览器、数据库、镜像）多次调用时组不同、互不取消，入参不变的新提交仍按原组取代旧运行；指纹由各工作流前置的 `identity`（或既有计划 job 首步）计算，取代因此推迟该前置 job 的启动时长。push 事件上不同入参的调用也因组不同而并行执行，不再排队串行。Go Test 计划与分片按各自并发组取消，聚合 job 使用独立并发组；被取代运行的聚合不再写回失败结论，结果以最新运行为准。调用指纹契约由 `actions/ci-policy/test_shared_concurrency.py` 统一验证（含直接执行 action 脚本的行为测试），并发组不得改回手工枚举入参。GitHub 托管 runner 的排队仍由 GitHub 分配；`ubuntu-slim` 同样受账户并发限制，轻量化不能保证零等待。
@@ -114,7 +114,7 @@ DevPortal Go Test 使用每任务独立、有容量限制的临时缓存，避�
 
 ### 变更识别与检查范围
 
-`actions/ci-scope` 统一 Go、前端、Python 和只构建不发布的 Docker PR 检查的范围判断，沿用 dorny/paths-filter 的 glob 与调用方匹配语义。PR 获取全部变更路径，包括重命名前后的路径；检测失败、结果缺失或达到 API 的 3000 文件上限时执行完整检查，不返回空执行成功。`always-run-paths` 独立使用 OR，不受主过滤器的 AND/排除策略影响。手动、定时和合并队列事件执行完整检查；push 沿用相关路径判断。
+`actions/ci-scope` 统一 Go、前端、Python 和只构建不发布的 Docker PR 检查的范围判断，沿用 dorny/paths-filter 的 glob 与调用方匹配语义。PR 获取全部变更路径，包括重命名前后的路径；检测失败、结果缺失或达到 API 的 3000 文件上限时执行完整检查，不返回空执行成功。`always-run-paths` 独立使用 OR，不受主过滤器的 AND/排除策略影响。手动、定时和合并队列事件执行完整检查；push 沿用相关路径判断。Chat Go Test 同时核对默认分支的快进推送范围，缺少提交、强推、分支创建或删除、路径列表不一致时，都执行完整检查。
 
 | 检查 | 范围控制 | 保留的验证 |
 | --- | --- | --- |
