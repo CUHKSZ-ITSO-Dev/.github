@@ -84,6 +84,7 @@ jobs:
       browser-required: ${{ steps.e2e.outputs.browser-required }}
       shard-count: ${{ steps.e2e.outputs.shard-count || '1' }}
       matrix: ${{ steps.e2e.outputs.shard-matrix || '{"include":[{"index":1}]}' }}
+      index-matrix: ${{ steps.index-matrix.outputs.matrix || '{"include":[{"index":1}]}' }}
     steps:
       - name: 计算调用指纹
         id: fingerprint
@@ -125,20 +126,41 @@ jobs:
           command: ${{ steps.policy.outputs.check-command }}
           test-shards: ${{ steps.policy.outputs.test-shards }}
 
+      - name: 生成分片索引矩阵
+        id: index-matrix
+        if: steps.plan.outputs.run == 'true'
+        env:
+          MATRIX: ${{ steps.e2e.outputs.shard-matrix }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "matrix=$(jq -c '{include: [.include[] | {index}]}' <<< "$MATRIX")" >> "$GITHUB_OUTPUT"
+
   shard:
-    name: ${{ inputs.display-name }} Shard ${{ matrix.index }}
+    name: ${{ inputs.display-name }} Shard
     needs: plan
     if: needs.plan.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+      matrix: ${{ fromJSON(needs.plan.outputs.index-matrix) }}
     concurrency:
       # 分片组必须包含 matrix.index：并行分片互不取消，只取代同序号的过期分片。
       group: shared-frontend-check-${{ github.repository }}-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-shard-${{ matrix.index }}-${{ needs.plan.outputs.key }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     steps:
+      - name: 读取分片参数
+        id: params
+        env:
+          MATRIX: ${{ needs.plan.outputs.matrix }}
+          INDEX: ${{ matrix.index }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          entry="$(jq -c --argjson i "$INDEX" '.include[] | select(.index == $i)' <<< "$MATRIX")"
+          echo "command=$(jq -r '.command // ""' <<< "$entry")" >> "$GITHUB_OUTPUT"
+
       - name: 读取统一 CI 配置
         id: policy
         uses: CUHKSZ-ITSO-Dev/.github/actions/ci-policy@main
@@ -186,12 +208,12 @@ jobs:
         with:
           image: ${{ steps.policy.outputs.playwright-image }}
           working-directory: ${{ steps.policy.outputs.working-directory }}
-          command: ${{ matrix.command || needs.plan.outputs.command }}${{ needs.plan.outputs.shard-count != '1' && format(' --shard={0}/{1}', matrix.index, needs.plan.outputs.shard-count) || '' }}
+          command: ${{ steps.params.outputs.command || needs.plan.outputs.command }}${{ needs.plan.outputs.shard-count != '1' && format(' --shard={0}/{1}', matrix.index, needs.plan.outputs.shard-count) || '' }}
 
       - name: 执行前端检查
         if: steps.policy.outputs.playwright-image == ''
         working-directory: ${{ steps.policy.outputs.working-directory }}
-        run: ${{ matrix.command || needs.plan.outputs.command }}${{ needs.plan.outputs.shard-count != '1' && format(' --shard={0}/{1}', matrix.index, needs.plan.outputs.shard-count) || '' }}
+        run: ${{ steps.params.outputs.command || needs.plan.outputs.command }}${{ needs.plan.outputs.shard-count != '1' && format(' --shard={0}/{1}', matrix.index, needs.plan.outputs.shard-count) || '' }}
 
       - name: 校验分片执行覆盖
         if: success() && steps.policy.outputs.playwright-image != ''
