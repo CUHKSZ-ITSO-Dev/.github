@@ -1,8 +1,13 @@
-name: 前端检查
+name: Frontend
 
 on:
   workflow_call:
     inputs:
+      display-name:
+        required: false
+        type: string
+        default: Check
+        description: 最终检查显示名称
       check-profile:
         required: false
         type: string
@@ -67,13 +72,18 @@ permissions:
   pull-requests: read
 
 jobs:
-  # 与其他共享检查一致的调用指纹 job，并发组规则见 actions/concurrency-key。
-  identity:
-    name: 并发组标识
-    runs-on: ubuntu-slim
-    timeout-minutes: 5
+  plan:
+    name: ${{ inputs.display-name }} Plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
+      run: ${{ steps.plan.outputs.run }}
       key: ${{ steps.fingerprint.outputs.key }}
+      command: ${{ steps.e2e.outputs.command }}
+      dependencies-required: ${{ steps.e2e.outputs.dependencies-required }}
+      browser-required: ${{ steps.e2e.outputs.browser-required }}
+      shard-count: ${{ steps.e2e.outputs.shard-count || '1' }}
+      matrix: ${{ steps.e2e.outputs.shard-matrix || '{"include":[{"index":1}]}' }}
     steps:
       - name: 计算调用指纹
         id: fingerprint
@@ -81,24 +91,6 @@ jobs:
         with:
           payload: ${{ toJSON(inputs) }}
 
-  plan:
-    name: 前端检查计划
-    needs: identity
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    concurrency:
-      # 同一调用工作流可并行检查多个引擎或配置，只取消同一入参组合的过期任务。
-      group: shared-frontend-check-${{ github.repository }}-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ needs.identity.outputs.key }}
-      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-    outputs:
-      run: ${{ steps.plan.outputs.run }}
-      key: ${{ needs.identity.outputs.key }}
-      command: ${{ steps.e2e.outputs.command }}
-      dependencies-required: ${{ steps.e2e.outputs.dependencies-required }}
-      browser-required: ${{ steps.e2e.outputs.browser-required }}
-      shard-count: ${{ steps.e2e.outputs.shard-count || '1' }}
-      matrix: ${{ steps.e2e.outputs.shard-matrix || '{"include":[{"index":1}]}' }}
-    steps:
       - name: 读取统一 CI 配置
         id: policy
         uses: CUHKSZ-ITSO-Dev/.github/actions/ci-policy@main
@@ -134,7 +126,7 @@ jobs:
           test-shards: ${{ steps.policy.outputs.test-shards }}
 
   shard:
-    name: 前端分片 ${{ matrix.index }}
+    name: ${{ inputs.display-name }} Shard ${{ matrix.index }}
     needs: plan
     if: needs.plan.outputs.run == 'true'
     runs-on: ubuntu-latest
@@ -253,7 +245,7 @@ jobs:
           phase: finish
 
   frontend:
-    name: 前端检查
+    name: ${{ inputs.display-name }}
     needs: [plan, shard]
     if: always() && !cancelled()
     runs-on: ubuntu-slim

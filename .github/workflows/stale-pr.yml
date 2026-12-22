@@ -1,4 +1,4 @@
-name: 常规不活跃 PR
+name: PR
 
 on:
   workflow_call:
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   stale-pr:
-    name: 常规不活跃 PR 处理
+    name: Stale
     runs-on: ubuntu-latest
     steps:
       - name: 准备 PR 状态标签

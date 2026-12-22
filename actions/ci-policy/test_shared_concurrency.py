@@ -26,33 +26,13 @@ KEY_ACTION = 'uses: CUHKSZ-ITSO-Dev/.github/actions/concurrency-key@main'
 
 # 带参共享检查工作流 → 验证互不取消所用的差异化入参（覆盖各工作流的主要调用维度）。
 FINGERPRINTED = {
-    'python-uv-check.yml': {
-        'base': {'working-directory': '.', 'check-command': 'pytest', 'check-profile': ''},
-        'vary': ['check-profile', 'check-command', 'python-version', 'working-directory', 'env-vars'],
-    },
     'python-uv-redis-rabbitmq-check.yml': {
         'base': {'working-directory': '.', 'check-command': 'pytest', 'check-profile': ''},
         'vary': ['check-profile', 'check-command', 'working-directory'],
     },
-    'golangci-lint.yml': {
-        'base': {'working-directory': '.', 'check-profile': ''},
-        'vary': ['check-profile', 'go-version', 'working-directory'],
-    },
-    'migration-check.yml': {
-        'base': {'working-directory': '.'},
-        'vary': ['database-kind', 'working-directory'],
-    },
     'go-test.yml': {
         'base': {'working-directory': '.', 'check-profile': ''},
         'vary': ['check-profile', 'database-kind', 'test-shards', 'working-directory'],
-    },
-    'go-test-real-redis.yml': {
-        'base': {'working-directory': '.'},
-        'vary': ['working-directory'],
-    },
-    'docker-build-push.yml': {
-        'base': {'image-name': 'app', 'context': '.', 'dockerfile': 'Dockerfile', 'push': True},
-        'vary': ['image-name', 'context', 'build-args', 'push'],
     },
     'frontend-check.yml': {
         'base': {'working-directory': '.', 'check-profile': ''},

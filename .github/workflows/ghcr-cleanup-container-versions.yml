@@ -1,4 +1,4 @@
-name: 常规 GHCR 容器版本清理
+name: GHCR
 
 on:
   workflow_call:
@@ -20,7 +20,7 @@ permissions:
 
 jobs:
   cleanup:
-    name: 常规 GHCR 容器版本清理
+    name: Cleanup
     runs-on: ubuntu-latest
     steps:
       - name: 清理旧容器版本

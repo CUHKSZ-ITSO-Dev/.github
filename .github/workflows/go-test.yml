@@ -1,8 +1,13 @@
-name: Go Test
+name: Go
 
 on:
   workflow_call:
     inputs:
+      display-name:
+        required: false
+        type: string
+        default: Test
+        description: 最终检查显示名称
       check-profile:
         required: false
         type: string
@@ -112,12 +117,13 @@ permissions:
   pull-requests: read
 
 jobs:
-  # 与其他共享检查一致的调用指纹 job，并发组规则见 actions/concurrency-key。
-  identity:
-    name: 并发组标识
-    runs-on: ubuntu-slim
-    timeout-minutes: 5
+  plan:
+    name: ${{ inputs.display-name }} Plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
+      run: ${{ steps.plan.outputs.run }}
+      matrix: ${{ steps.shards.outputs.matrix || '{"include":[{"index":1,"packages":"./..."}]}' }}
       key: ${{ steps.fingerprint.outputs.key }}
     steps:
       - name: 计算调用指纹
@@ -126,19 +132,6 @@ jobs:
         with:
           payload: ${{ toJSON(inputs) }}
 
-  plan:
-    name: Go Test 计划
-    needs: identity
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    concurrency:
-      group: shared-go-test-${{ github.repository }}-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.working-directory || '.' }}-${{ needs.identity.outputs.key }}
-      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-    outputs:
-      run: ${{ steps.plan.outputs.run }}
-      matrix: ${{ steps.shards.outputs.matrix || '{"include":[{"index":1,"packages":"./..."}]}' }}
-      key: ${{ needs.identity.outputs.key }}
-    steps:
       - name: 读取统一 CI 配置
         id: policy
         uses: CUHKSZ-ITSO-Dev/.github/actions/ci-policy@main
@@ -171,7 +164,7 @@ jobs:
           files-json: ${{ steps.plan.outputs.files }}
 
   shard:
-    name: Go Test ${{ matrix.label || format('分片 {0}', matrix.index) }}
+    name: ${{ inputs.display-name }} Shard ${{ matrix.index }}
     needs: plan
     if: needs.plan.outputs.run == 'true'
     runs-on: ${{ inputs.runner }}
@@ -237,7 +230,7 @@ jobs:
           phase: finish
 
   test:
-    name: Go Test
+    name: ${{ inputs.display-name }}
     needs: [plan, shard]
     if: always() && !cancelled()
     runs-on: ubuntu-slim

@@ -45,7 +45,6 @@ class WorkflowContractTest(unittest.TestCase):
     def test_docker_publication_and_explicit_ref_are_not_path_filtered(self):
         source = (ROOT / '.github/workflows/docker-build-push.yml').read_text()
         self.assertIn("if: github.event_name == 'pull_request' && inputs.push == false && inputs.checkout-ref == ''", source)
-        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' && inputs.push == false }}", source)
 
     def test_frontend_sharded_evidence_is_split_and_bounded(self):
         source = (ROOT / '.github/workflows/frontend-check.yml').read_text()

@@ -1,4 +1,4 @@
-name: 常规前端 Docker 镜像构建
+name: Docker
 
 on:
   workflow_call:
@@ -98,7 +98,7 @@ permissions:
 
 jobs:
   build:
-    name: 常规前端 Docker 镜像构建
+    name: Build
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

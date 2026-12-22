@@ -1,4 +1,4 @@
-name: 时间版本镜像打包
+name: Docker
 
 on:
   workflow_call:
@@ -37,7 +37,7 @@ permissions:
 
 jobs:
   version:
-    name: 生成镜像版本
+    name: Version
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.version.outputs.tag }}
@@ -47,7 +47,7 @@ jobs:
         run: echo "tag=$(TZ=Asia/Shanghai date +'%Y%m%d-%H%M')" >> "$GITHUB_OUTPUT"
 
   cleanup:
-    name: 清理旧镜像
+    name: Cleanup
     if: inputs.cleanup-package != ''
     uses: CUHKSZ-ITSO-Dev/.github/.github/workflows/ghcr-cleanup-container-versions.yml@main
     with:
@@ -56,7 +56,7 @@ jobs:
     secrets: inherit
 
   build:
-    name: 构建并推送镜像
+    name: Build
     needs: [version, cleanup]
     if: always() && needs.version.result == 'success' && (needs.cleanup.result == 'success' || needs.cleanup.result == 'skipped')
     uses: CUHKSZ-ITSO-Dev/.github/.github/workflows/docker-build-push.yml@main

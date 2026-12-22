@@ -1,4 +1,4 @@
-name: Helm Check
+name: Helm
 
 on:
   workflow_call:
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   check:
-    name: check
+    name: Check
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     concurrency:
