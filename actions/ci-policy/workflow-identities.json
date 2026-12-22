@@ -1,8 +1,8 @@
 {
   ".github/workflows/stale-pr.yml": {
-    "name": "常规不活跃 PR",
+    "name": "PR",
     "jobs": {
-      "stale-pr": "常规不活跃 PR 处理"
+      "stale-pr": "Stale"
     }
   },
   ".github/workflows/ci-policy-check.yml": {
@@ -12,120 +12,106 @@
     }
   },
   ".github/workflows/go-test-real-redis.yml": {
-    "name": "Go Test（真实 Redis）",
+    "name": "Go",
     "jobs": {
-      "real-redis": "Go Test（真实 Redis）"
+      "real-redis": "Test (Redis)"
     }
   },
   ".github/workflows/dev-seed-check.yml": {
-    "name": "开发种子检查",
+    "name": "Dev Seed",
     "jobs": {
-      "seed": "开发种子检查"
+      "seed": "Check"
     }
   },
   ".github/workflows/docker-package-by-time.yml": {
-    "name": "时间版本镜像打包",
+    "name": "Docker",
     "jobs": {
-      "version": "生成镜像版本",
-      "cleanup": "清理旧镜像",
-      "build": "构建并推送镜像"
+      "version": "Version",
+      "cleanup": "Cleanup",
+      "build": "Build"
     }
   },
   ".github/workflows/python-golden-check.yml": {
-    "name": "Python 基线比对",
+    "name": "Python",
     "jobs": {
-      "golden": "基线比对"
+      "golden": "Golden"
     }
   },
   ".github/workflows/ghcr-cleanup-untagged.yml": {
-    "name": "GHCR 无 tag 镜像版本清理",
+    "name": "GHCR",
     "jobs": {
-      "cleanup": "清理无 tag 镜像版本"
-    }
-  },
-  ".github/workflows/frontend-suite.yml": {
-    "name": "前端检查组合",
-    "jobs": {
-      "lint": "Lint",
-      "chromium": "Chromium E2E",
-      "firefox": "Firefox E2E",
-      "webkit": "WebKit E2E"
+      "cleanup": "Cleanup"
     }
   },
   ".github/workflows/go-test.yml": {
-    "name": "Go Test",
+    "name": "Go",
     "jobs": {
-      "identity": "并发组标识",
-      "plan": "Go Test 计划",
-      "shard": "Go Test ${{ matrix.label || format('分片 {0}', matrix.index) }}",
-      "test": "Go Test"
+      "plan": "${{ inputs.display-name }} Plan",
+      "shard": "${{ inputs.display-name }} Shard ${{ matrix.index }}",
+      "test": "${{ inputs.display-name }}"
     }
   },
   ".github/workflows/python-uv-redis-rabbitmq-check.yml": {
-    "name": "常规 Python uv Redis RabbitMQ 检查",
+    "name": "Python",
     "jobs": {
-      "check": "常规 Python uv Redis RabbitMQ 检查"
+      "scope": "Plan",
+      "check": "Integration"
     }
   },
   ".github/workflows/frontend-docker-build-push.yml": {
-    "name": "常规前端 Docker 镜像构建",
+    "name": "Docker",
     "jobs": {
-      "build": "常规前端 Docker 镜像构建"
+      "build": "Build"
     }
   },
   ".github/workflows/migration-check.yml": {
-    "name": "常规迁移检查",
+    "name": "Migration",
     "jobs": {
-      "identity": "并发组标识",
-      "migration": "常规迁移检查"
+      "migration": "Check"
     }
   },
   ".github/workflows/docker-build-push.yml": {
-    "name": "常规 Docker 镜像构建",
+    "name": "Docker",
     "jobs": {
-      "identity": "并发组标识",
-      "build": "常规 Docker 镜像构建"
+      "build": "Build"
     }
   },
   ".github/workflows/frontend-check.yml": {
-    "name": "前端检查",
+    "name": "Frontend",
     "jobs": {
-      "identity": "并发组标识",
-      "plan": "前端检查计划",
-      "shard": "前端分片 ${{ matrix.index }}",
-      "frontend": "前端检查"
+      "plan": "${{ inputs.display-name }} Plan",
+      "shard": "${{ inputs.display-name }} Shard ${{ matrix.index }}",
+      "frontend": "${{ inputs.display-name }}"
     }
   },
   ".github/workflows/python-uv-check.yml": {
-    "name": "常规 Python uv 检查",
+    "name": "Python",
     "jobs": {
-      "identity": "并发组标识",
-      "check": "常规 Python uv 检查"
+      "check": "${{ inputs.display-name }}"
     }
   },
   ".github/workflows/ghcr-cleanup-container-versions.yml": {
-    "name": "常规 GHCR 容器版本清理",
+    "name": "GHCR",
     "jobs": {
-      "cleanup": "常规 GHCR 容器版本清理"
+      "cleanup": "Cleanup"
     }
   },
   ".github/workflows/pr-check.yml": {
-    "name": "PR 规范检查",
+    "name": "PR",
     "jobs": {
-      "pr-check": "PR 规范检查"
+      "pr-check": "Commit & Workflow"
     }
   },
   ".github/workflows/golangci-lint.yml": {
-    "name": "golangci-lint",
+    "name": "Go",
     "jobs": {
-      "identity": "并发组标识",
-      "golangci": "golangci-lint"
+      "golangci": "Lint"
     }
   },
   ".github/workflows/helm-check.yml": {
-    "name": "Helm Check",
+    "name": "Helm",
     "jobs": {
-      "check": "check"
+      "check": "Check"
     }
   }
 }

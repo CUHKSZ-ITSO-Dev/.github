@@ -1,4 +1,4 @@
-name: 常规 Python uv Redis RabbitMQ 检查
+name: Python
 
 on:
   workflow_call:
@@ -56,7 +56,7 @@ permissions:
 
 jobs:
   scope:
-    name: 识别集成检查范围
+    name: Plan
     runs-on: ubuntu-slim
     outputs:
       run: ${{ steps.plan.outputs.run }}
@@ -87,7 +87,7 @@ jobs:
           token: ''
 
   check:
-    name: 常规 Python uv Redis RabbitMQ 检查
+    name: Integration
     needs: scope
     if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.run != 'false') }}
     runs-on: ubuntu-latest

@@ -1,4 +1,4 @@
-name: PR 规范检查
+name: PR
 
 on:
   workflow_call:
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   pr-check:
-    name: PR 规范检查
+    name: Commit & Workflow
     runs-on: ubuntu-slim
     timeout-minutes: 10
     concurrency:

@@ -1,4 +1,4 @@
-name: Python 基线比对
+name: Python
 
 on:
   workflow_call:
@@ -29,7 +29,7 @@ permissions:
 
 jobs:
   golden:
-    name: 基线比对
+    name: Golden
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

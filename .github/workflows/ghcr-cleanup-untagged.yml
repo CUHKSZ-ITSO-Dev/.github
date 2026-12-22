@@ -1,4 +1,4 @@
-name: GHCR 无 tag 镜像版本清理
+name: GHCR
 
 on:
   workflow_call:
@@ -27,7 +27,7 @@ permissions:
 
 jobs:
   cleanup:
-    name: 清理无 tag 镜像版本
+    name: Cleanup
     runs-on: ubuntu-latest
     steps:
       - name: 清理
