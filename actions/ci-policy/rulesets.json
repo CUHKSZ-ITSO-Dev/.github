@@ -14,6 +14,7 @@
     "allowed_merge_methods": ["squash"],
     "strict_required_status_checks_policy": true,
     "do_not_enforce_on_create": false,
+    "required_signatures": true,
     "bypass_actors": [
       {"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"},
       {"actor_id": 53586564, "actor_type": "User", "bypass_mode": "always"},
@@ -28,8 +29,7 @@
         "PR 规范检查 / PR 规范检查",
         "迁移检查 / 常规迁移检查",
         "Tark Gate"
-      ],
-      "required_signatures": true
+      ]
     },
     "CUHKSZ-ITSO-Dev/UniAuth": {
       "required_checks": [
@@ -47,8 +47,7 @@
         "CI / Firefox E2E / 前端检查",
         "CI / WebKit E2E / 前端检查",
         "Tark Gate"
-      ],
-      "required_signatures": true
+      ]
     },
     "CUHKSZ-ITSO-Dev/open-platform": {
       "required_checks": [
@@ -100,8 +99,7 @@
       "required_checks": [
         "Tark Gate",
         "check / check"
-      ],
-      "required_signatures": true
+      ]
     },
     "CUHKSZ-ITSO-Dev/.github": {
       "required_checks": [
