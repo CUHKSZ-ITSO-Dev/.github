@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "defaults": {
+    "ruleset_name": "Main Protected",
+    "branch": "refs/heads/main",
+    "enforcement": "active",
+    "required_approving_review_count": 1,
+    "dismiss_stale_reviews_on_push": true,
+    "require_code_owner_review": false,
+    "require_last_push_approval": false,
+    "required_review_thread_resolution": true,
+    "require_extra_approval_for_unattributed_changes": true,
+    "allowed_merge_methods": ["squash"],
+    "strict_required_status_checks_policy": true,
+    "do_not_enforce_on_create": false
+  },
+  "repositories": {
+    "CUHKSZ-ITSO-Dev/Chat": {
+      "required_checks": [
+        "Go Test / Go Test",
+        "golangci-lint / golangci-lint",
+        "PR 规范检查 / PR 规范检查",
+        "迁移检查 / 常规迁移检查",
+        "Tark Gate"
+      ],
+      "required_signatures": true
+    },
+    "CUHKSZ-ITSO-Dev/UniAuth": {
+      "required_checks": [
+        "golangci-lint / golangci-lint",
+        "PR 规范检查 / PR 规范检查",
+        "前端检查 / 前端检查",
+        "Tark Gate"
+      ]
+    },
+    "CUHKSZ-ITSO-Dev/UI": {
+      "required_checks": [
+        "PR 规范检查 / PR 规范检查",
+        "CI / Lint / 前端检查",
+        "CI / Chromium E2E / 前端检查",
+        "CI / Firefox E2E / 前端检查",
+        "CI / WebKit E2E / 前端检查",
+        "Tark Gate"
+      ],
+      "required_signatures": true
+    },
+    "CUHKSZ-ITSO-Dev/open-platform": {
+      "required_checks": [
+        "迁移检查 / 常规迁移检查",
+        "golangci-lint / golangci-lint",
+        "Go Test / Go Test",
+        "PR 规范检查 / PR 规范检查",
+        "Tark Gate"
+      ]
+    },
+    "CUHKSZ-ITSO-Dev/Gateway": {
+      "required_checks": [
+        "Tark Gate",
+        "golangci-lint / golangci-lint"
+      ]
+    },
+    "CUHKSZ-ITSO-Dev/Doubao-Speech-Service": {
+      "required_checks": [
+        "Go 测试 / Go Test"
+      ]
+    },
+    "CUHKSZ-ITSO-Dev/WebSearch": {
+      "required_checks": [
+        "Python 检查 / 常规 Python uv 检查",
+        "Docker 构建检查 / 常规 Docker 镜像构建"
+      ]
+    },
+    "CUHKSZ-ITSO-Dev/doc-intelligence": {
+      "required_checks": [
+        "单元测试 / 常规 Python uv 检查",
+        "集成测试 / 常规 Python uv Redis RabbitMQ 检查"
+      ]
+    },
+    "CUHKSZ-ITSO-Dev/rag": {
+      "required_checks": []
+    },
+    "CUHKSZ-ITSO-Dev/docparse": {
+      "required_checks": [
+        "Python 代码检查 / 常规 Python uv 检查",
+        "Python 测试（3.14 自由线程） / 常规 Python uv 检查",
+        "Python 测试（3.14 普通构建） / 常规 Python uv 检查",
+        "PR 规范检查 / PR 规范检查",
+        "基线比对"
+      ]
+    },
+    "CUHKSZ-ITSO-Dev/Cluster": {
+      "required_checks": [
+        "Tark Gate",
+        "check / check"
+      ],
+      "required_signatures": true
+    },
+    "CUHKSZ-ITSO-Dev/.github": {
+      "required_checks": [
+        "CI 配置检查"
+      ]
+    }
+  }
+}
