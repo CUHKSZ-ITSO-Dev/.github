@@ -49,7 +49,9 @@ def desired_ruleset(config: dict, repo_config: dict) -> dict:
         {"type": "deletion"},
         {"type": "non_fast_forward"},
     ]
-    if repo_config.get("required_signatures", False):
+    if repo_config.get(
+        "required_signatures", defaults.get("required_signatures", False)
+    ):
         rules.append({"type": "required_signatures"})
     rules.append(
         {
