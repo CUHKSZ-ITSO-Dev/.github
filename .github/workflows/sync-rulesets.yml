@@ -1,0 +1,29 @@
+name: 同步仓库规则集
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "actions/ci-policy/rulesets.json"
+      - ".github/scripts/sync-rulesets.py"
+      - ".github/workflows/sync-rulesets.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    name: 同步仓库规则集
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 同步 main 分支规则集
+        env:
+          GH_TOKEN: ${{ secrets.CI_RULESET_ADMIN_TOKEN }}
+        run: python3 .github/scripts/sync-rulesets.py
