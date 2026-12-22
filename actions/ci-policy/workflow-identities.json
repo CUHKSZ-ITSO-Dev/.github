@@ -17,6 +17,38 @@
       "sync": "同步仓库规则集"
     }
   },
+  ".github/workflows/go-test-real-redis.yml": {
+    "name": "Go Test（真实 Redis）",
+    "jobs": {
+      "real-redis": "Go Test（真实 Redis）"
+    }
+  },
+  ".github/workflows/dev-seed-check.yml": {
+    "name": "开发种子检查",
+    "jobs": {
+      "seed": "开发种子检查"
+    }
+  },
+  ".github/workflows/docker-package-by-time.yml": {
+    "name": "时间版本镜像打包",
+    "jobs": {
+      "version": "生成镜像版本",
+      "cleanup": "清理旧镜像",
+      "build": "构建并推送镜像"
+    }
+  },
+  ".github/workflows/python-golden-check.yml": {
+    "name": "Python 基线比对",
+    "jobs": {
+      "golden": "基线比对"
+    }
+  },
+  ".github/workflows/ghcr-cleanup-untagged.yml": {
+    "name": "GHCR 无 tag 镜像版本清理",
+    "jobs": {
+      "cleanup": "清理无 tag 镜像版本"
+    }
+  },
   ".github/workflows/frontend-suite.yml": {
     "name": "前端检查组合",
     "jobs": {

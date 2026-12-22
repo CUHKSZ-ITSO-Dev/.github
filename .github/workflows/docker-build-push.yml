@@ -92,6 +92,14 @@ on:
         required: false
         type: string
         default: ""
+      git-metadata:
+        required: false
+        type: boolean
+        default: false
+      latest-tag:
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -171,6 +179,7 @@ jobs:
           IMAGE_TITLE: ${{ inputs.image-title }}
           IMAGE_DESCRIPTION: ${{ inputs.image-description }}
           SEMVER_TAGS: ${{ inputs.semver-tags }}
+          LATEST_TAG: ${{ inputs.latest-tag }}
         run: |
           set -euo pipefail
 
@@ -178,6 +187,9 @@ jobs:
             echo "tags<<EOF"
             if [ -n "$METADATA_TAGS" ]; then
               printf '%s\n' "$METADATA_TAGS"
+              if [ "$LATEST_TAG" = "true" ]; then
+                echo "type=raw,value=latest"
+              fi
             else
               if [ -z "$VERSION_TAG" ]; then
                 echo "::error::version-tag 和 metadata-tags 不能同时为空。"
@@ -188,6 +200,8 @@ jobs:
                 echo "type=semver,pattern=v{{major}},enable=${{ github.event_name == 'push' }}"
                 echo "type=semver,pattern=v{{major}}.{{minor}},enable=${{ github.event_name == 'push' }}"
                 echo "type=raw,value=latest,enable=${{ github.event_name == 'push' }}"
+              elif [ "$LATEST_TAG" = "true" ]; then
+                echo "type=raw,value=latest"
               fi
             fi
             echo "EOF"
@@ -231,6 +245,29 @@ jobs:
           tags: ${{ steps.plan.outputs.tags }}
           labels: ${{ steps.plan.outputs.labels }}
 
+      - name: 准备最终构建参数
+        id: build_args
+        if: steps.scope.outputs.run != 'false'
+        env:
+          BUILD_ARGS: ${{ inputs.build-args }}
+          GIT_METADATA: ${{ inputs.git-metadata }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          set -euo pipefail
+          {
+            printf '%s' "$BUILD_ARGS"
+            if [ "$GIT_METADATA" = "true" ]; then
+              message="$(printf '%s' "$COMMIT_MESSAGE" | head -n1 | tr -d '\r' | tr -d "'")"
+              printf '\nGIT_MESSAGE=%s\nBUILD_TIME=%s\n' "$message" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            fi
+          } > "$RUNNER_TEMP/build-args"
+          {
+            echo 'build-args<<EOF'
+            cat "$RUNNER_TEMP/build-args"
+            echo
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+
       - name: Build and push Docker image
         if: steps.scope.outputs.run != 'false'
         uses: docker/build-push-action@v7.4.0
@@ -240,7 +277,7 @@ jobs:
           platforms: ${{ inputs.platforms }}
           push: ${{ inputs.push }}
           provenance: ${{ inputs.provenance }}
-          build-args: ${{ inputs.build-args }}
+          build-args: ${{ steps.build_args.outputs.build-args }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: ${{ inputs.cache-enabled && 'type=gha' || '' }}

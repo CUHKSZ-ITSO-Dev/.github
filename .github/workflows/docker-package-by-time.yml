@@ -1,0 +1,70 @@
+name: 时间版本镜像打包
+
+on:
+  workflow_call:
+    inputs:
+      image-name:
+        required: true
+        type: string
+      context:
+        required: false
+        type: string
+        default: "."
+      dockerfile:
+        required: false
+        type: string
+        default: "Dockerfile"
+      cleanup-package:
+        required: false
+        type: string
+        default: ""
+      cleanup-keep-count:
+        required: false
+        type: number
+        default: 5
+      latest-tag:
+        required: false
+        type: boolean
+        default: true
+      push:
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  version:
+    name: 生成镜像版本
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - name: 生成时间版本
+        id: version
+        run: echo "tag=$(TZ=Asia/Shanghai date +'%Y%m%d-%H%M')" >> "$GITHUB_OUTPUT"
+
+  cleanup:
+    name: 清理旧镜像
+    if: inputs.cleanup-package != ''
+    uses: CUHKSZ-ITSO-Dev/.github/.github/workflows/ghcr-cleanup-container-versions.yml@main
+    with:
+      package-name: ${{ inputs.cleanup-package }}
+      keep-count: ${{ inputs.cleanup-keep-count }}
+    secrets: inherit
+
+  build:
+    name: 构建并推送镜像
+    needs: [version, cleanup]
+    if: always() && needs.version.result == 'success' && (needs.cleanup.result == 'success' || needs.cleanup.result == 'skipped')
+    uses: CUHKSZ-ITSO-Dev/.github/.github/workflows/docker-build-push.yml@main
+    with:
+      image-name: ${{ inputs.image-name }}
+      context: ${{ inputs.context }}
+      dockerfile: ${{ inputs.dockerfile }}
+      push: ${{ inputs.push }}
+      version-tag: ${{ needs.version.outputs.tag }}
+      semver-tags: false
+      latest-tag: ${{ inputs.latest-tag }}

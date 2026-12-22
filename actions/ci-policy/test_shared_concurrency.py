@@ -46,6 +46,10 @@ FINGERPRINTED = {
         'base': {'working-directory': '.', 'check-profile': ''},
         'vary': ['check-profile', 'database-kind', 'test-shards', 'working-directory'],
     },
+    'go-test-real-redis.yml': {
+        'base': {'working-directory': '.'},
+        'vary': ['working-directory'],
+    },
     'docker-build-push.yml': {
         'base': {'image-name': 'app', 'context': '.', 'dockerfile': 'Dockerfile', 'push': True},
         'vary': ['image-name', 'context', 'build-args', 'push'],
