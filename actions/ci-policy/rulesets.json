@@ -82,7 +82,9 @@
       ]
     },
     "CUHKSZ-ITSO-Dev/rag": {
-      "required_checks": []
+      "required_checks": [
+        "PR 规范检查 / PR 规范检查"
+      ]
     },
     "CUHKSZ-ITSO-Dev/docparse": {
       "required_checks": [
