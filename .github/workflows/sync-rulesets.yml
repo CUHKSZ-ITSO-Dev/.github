@@ -7,7 +7,7 @@ on:
     paths:
       - "actions/ci-policy/rulesets.json"
       - ".github/scripts/sync-rulesets.py"
-      - ".github/workflows/sync-rulesets.yml"
+      - ".github/workflows/**"
   workflow_dispatch:
 
 permissions:
