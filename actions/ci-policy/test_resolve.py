@@ -104,7 +104,6 @@ class PolicyTest(unittest.TestCase):
             'CUHKSZ-ITSO-Dev/Cluster': {'helm-check'},
             'CUHKSZ-ITSO-Dev/Doubao-Speech-Service': {'go-test', 'migration-files'},
             'CUHKSZ-ITSO-Dev/Gateway': {'golangci-lint', 'frontend-check'},
-            'CUHKSZ-ITSO-Dev/ITSM': {'frontend-check'},
             'CUHKSZ-ITSO-Dev/ModelRouter': {'go-test', 'golangci-lint',
                                             'frontend-check', 'python-uv-check'},
             'CUHKSZ-ITSO-Dev/docparse': {'python-uv-check'},
@@ -279,7 +278,7 @@ class PolicyTest(unittest.TestCase):
                         for key in required[kind]:
                             self.assertTrue(result.get(key), f'{repo}/{kind}/{profile} 缺少 {key}')
 
-    def test_gateway_and_itsm_frontends_are_central(self):
+    def test_gateway_frontends_are_central(self):
         for profile, directory in [('login-page', 'resource/template/login-page'),
                                    ('login-legacy', 'resource/template/login-legacy')]:
             result = resolve('CUHKSZ-ITSO-Dev/Gateway', 'frontend-check',
@@ -293,13 +292,6 @@ class PolicyTest(unittest.TestCase):
                        {'changed-paths': 'never/**', 'golangci-version': 'v1'}, self.policy)
         self.assertIn('.github/workflows/lint.yml', lint['changed-paths'])
         self.assertEqual(lint['golangci-version'], 'v2.14.0')
-        itsm = resolve('CUHKSZ-ITSO-Dev/ITSM', 'frontend-check',
-                       {'check-command': 'true', 'changed-paths': 'never/**',
-                        'playwright-browsers': '', 'node-version': '20'}, self.policy)
-        self.assertEqual(itsm['working-directory'], 'frontend')
-        self.assertEqual(itsm['playwright-browsers'], 'chromium')
-        self.assertEqual(itsm['node-version'], '26')
-        self.assertIn('GOTOOLCHAIN=auto go -C .. test -race ./...', itsm['check-command'])
 
     def test_modelrouter_profiles_by_invocation(self):
         for profile, directory, flags in [

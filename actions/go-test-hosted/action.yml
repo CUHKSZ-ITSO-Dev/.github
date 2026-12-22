@@ -1,5 +1,5 @@
 name: GitHub runner Go Test
-description: 执行现有测试，记录明确的磁盘不足原因供按需回退。
+description: 在 GitHub-hosted runner 执行现有测试，记录磁盘不足原因。
 inputs:
   policy-json:
     required: true
