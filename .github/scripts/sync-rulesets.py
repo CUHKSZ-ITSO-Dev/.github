@@ -73,7 +73,7 @@ def desired_ruleset(config: dict, repo_config: dict) -> dict:
                 "dismiss_stale_reviews_on_push": defaults[
                     "dismiss_stale_reviews_on_push"
                 ],
-                "required_reviewers": [],
+                "required_reviewers": defaults.get("required_reviewers", []),
                 "require_code_owner_review": defaults[
                     "require_code_owner_review"
                 ],
