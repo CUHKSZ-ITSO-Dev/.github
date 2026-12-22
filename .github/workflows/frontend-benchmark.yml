@@ -37,7 +37,7 @@ jobs:
         with:
           repository: CUHKSZ-ITSO-Dev/UI
           ref: ${{ inputs.ref }}
-          token: ${{ secrets.ITSO_AUTOMATION_TOKEN }}
+          token: ${{ secrets.CLUSTER_GITOPS_TOKEN }}
           path: candidate
           persist-credentials: false
       - name: 读取集中工具配置
