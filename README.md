@@ -34,14 +34,19 @@
 | `.github/workflows/stale-pr.yml` | 统一标记和关闭不活跃 PR，并维护 `stale` / `no-stale` 标签说明。 | `Chat`、`open-platform`、`UI`、`UniAuth`、`ModelRouter` |
 | `.github/workflows/golangci-lint.yml` | 统一 Go 静态检查，支持 LFS、CGO、子目录模块和 glob 变更过滤。 | `Chat`、`open-platform`、`UniAuth`、`Gateway`、`ModelRouter` |
 | `.github/workflows/go-test.yml` | GitHub-hosted runner 执行 Go Test，支持变更闭包定向与分片并发；磁盘不足清理后仍不足直接失败。 | `Chat`、`open-platform`、`UniAuth`、`Doubao-Speech-Service`、`ModelRouter` |
+| `.github/workflows/go-test-real-redis.yml` | 在 Redis/MSSQL 服务容器上执行 `manual_redis` Go 测试，集中管理真实依赖测试环境。 | `Chat` |
+| `.github/workflows/dev-seed-check.yml` | 统一执行开发种子检查脚本，集中管理 Go 环境和脚本入口。 | `UniAuth` |
 | `.github/workflows/frontend-suite.yml` | 组合 Lint 与 Chromium、Firefox、WebKit 四项并行检查，调用入口无需参数。 | `UI` |
 | `.github/workflows/frontend-check.yml` | 统一前端检查，支持 Node、pnpm/npm、缓存、Playwright、glob 变更过滤和自定义检查命令；按集中配置支持多名称 profile 与分片并发。 | `UI`（经 `frontend-suite.yml`）、`UniAuth`、`Gateway`、`ModelRouter` |
 | `.github/workflows/python-uv-check.yml` | 统一 Python uv 检查，支持 uv 安装依赖、路径过滤、环境变量注入、集中检查命令与多名称 profile。 | `WebSearch`、`doc-intelligence`、`ModelRouter`、`docparse` |
 | `.github/workflows/python-uv-redis-rabbitmq-check.yml` | 统一带 Redis / RabbitMQ 服务的 Python uv 集成检查；版本、命令、环境变量与范围由集中配置管理。 | `doc-intelligence` |
+| `.github/workflows/python-golden-check.yml` | 启动 Tika 服务并执行 Python 基线比对，集中管理基线测试环境和命令。 | `docparse` |
 | `.github/workflows/migration-check.yml` | 统一 PostgreSQL / SQL Server 迁移检查，默认保护历史迁移不可修改或删除。 | `Chat`、`open-platform`、`UniAuth` |
 | `.github/workflows/helm-check.yml` | 统一集群 Chart 检查、版本固定和仓库交付契约验证。 | `Cluster` |
-| `.github/workflows/docker-build-push.yml` | 统一 Docker 镜像构建与推送流程，由调用方传入镜像名、上下文和 Dockerfile；支持按需 checkout 指定 ref，并可在 Git LFS 默认拉取后追加指定 include。 | `Chat`、`UniAuth`、`open-platform`、`Gateway`、`Doubao-Speech-Service`、`WebSearch`、`doc-intelligence`、`docparse`、`Docs`、`rag` |
+| `.github/workflows/docker-build-push.yml` | 统一 Docker 镜像构建与推送流程，由调用方传入镜像名、上下文和 Dockerfile；支持按需 checkout 指定 ref、Git 元数据和 Git LFS 拉取。 | `Chat`、`UniAuth`、`open-platform`、`Gateway`、`Doubao-Speech-Service`、`WebSearch`、`docparse` |
+| `.github/workflows/docker-package-by-time.yml` | 生成时间版本标签，按需清理旧镜像并调用共享 Docker 构建流程。 | `doc-intelligence`、`rag` |
 | `.github/workflows/ghcr-cleanup-container-versions.yml` | 统一清理 GHCR 容器包旧版本，默认保留最新 5 个版本。 | `doc-intelligence`、`rag` |
+| `.github/workflows/ghcr-cleanup-untagged.yml` | 清理 GHCR 中无 tag 的孤儿版本，保留指定数量。 | `docparse` |
 | `.github/workflows/frontend-docker-build-push.yml` | 统一前端构建后再构建 Docker 镜像的流程，用于 Dockerfile 依赖预构建静态目录的项目；支持按需生成同源 `version-data.json`，字段包含版本、完整提交 SHA、提交链接、构建时间、拉取请求和拉取请求链接。版本页状态由 Gateway 聚合时统一判断。 | `UniAuth` |
 
 调用仓库只保留触发入口、共享工作流引用和多配置必需的 `check-profile` 等少量参数；公共检查逻辑、工具版本、检查命令和集中配置集中在这里维护。发布、部署、制品构建的通用机械步骤可以复用本仓库工作流；具体部署仓库、环境路径、集群字段、对象存储端点、Secret 名称映射和内部架构说明仍由各调用仓库自行维护。
