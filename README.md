@@ -30,7 +30,6 @@
 | --- | --- | --- |
 | `actions/ci-policy/action.yml` | 从可信配置读取集中检查参数；已登记仓库的旧调用参数不覆盖集中配置。 | 共享检查工作流内部使用 |
 | `.github/workflows/pr-check.yml` | 统一检查 commit 数量、Commit Message 和迁移文件。 | `Chat`、`open-platform`、`UI`、`UniAuth`、`ModelRouter`、`docparse` |
-| `.github/workflows/sync-rulesets.yml` | 按 `actions/ci-policy/rulesets.json` 同步所有活动仓库的 main 分支规则集、required check 和审核设置。 | 本仓库自动运行 / 手动触发 |
 | `.github/workflows/stale-pr.yml` | 统一标记和关闭不活跃 PR，并维护 `stale` / `no-stale` 标签说明。 | `Chat`、`open-platform`、`UI`、`UniAuth`、`ModelRouter` |
 | `.github/workflows/golangci-lint.yml` | 统一 Go 静态检查，支持 LFS、CGO、子目录模块和 glob 变更过滤。 | `Chat`、`open-platform`、`UniAuth`、`Gateway`、`ModelRouter` |
 | `.github/workflows/go-test.yml` | GitHub-hosted runner 执行 Go Test，支持变更闭包定向与分片并发；磁盘不足清理后仍不足直接失败。 | `Chat`、`open-platform`、`UniAuth`、`Doubao-Speech-Service`、`ModelRouter` |
@@ -50,10 +49,6 @@
 | `.github/workflows/frontend-docker-build-push.yml` | 统一前端构建后再构建 Docker 镜像的流程，用于 Dockerfile 依赖预构建静态目录的项目；支持按需生成同源 `version-data.json`，字段包含版本、完整提交 SHA、提交链接、构建时间、拉取请求和拉取请求链接。版本页状态由 Gateway 聚合时统一判断。 | `UniAuth` |
 
 调用仓库只保留触发入口、共享工作流引用和多配置必需的 `check-profile` 等少量参数；公共检查逻辑、工具版本、检查命令和集中配置集中在这里维护。发布、部署、制品构建的通用机械步骤可以复用本仓库工作流；具体部署仓库、环境路径、集群字段、对象存储端点、Secret 名称映射和内部架构说明仍由各调用仓库自行维护。
-
-## 规则集同步
-
-`actions/ci-policy/rulesets.json` 是活动仓库 main 分支规则集的唯一配置来源。修改配置、同步脚本或 workflow 后，`.github` 的 `同步仓库规则集` 工作流会自动更新所有登记仓库的规则集；也可手动触发。规则集名称统一为 `主分支保护`，required check 名称、审核设置、bypass actors 和合并方式集中维护，不在各业务仓库单独修改。
 
 ## 普通 PR 的迁移文件门禁
 
