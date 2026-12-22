@@ -11,12 +11,6 @@
       "policy": "CI 配置检查"
     }
   },
-  ".github/workflows/frontend-release-assets.yml": {
-    "name": "常规前端制品发布",
-    "jobs": {
-      "release": "常规前端制品发布"
-    }
-  },
   ".github/workflows/frontend-suite.yml": {
     "name": "前端检查组合",
     "jobs": {
@@ -24,12 +18,6 @@
       "chromium": "Chromium E2E",
       "firefox": "Firefox E2E",
       "webkit": "WebKit E2E"
-    }
-  },
-  ".github/workflows/gitops-yq-bump.yml": {
-    "name": "常规 GitOps 更新",
-    "jobs": {
-      "bump": "常规 GitOps 更新"
     }
   },
   ".github/workflows/go-test.yml": {
@@ -47,12 +35,6 @@
       "check": "常规 Python uv Redis RabbitMQ 检查"
     }
   },
-  ".github/workflows/gitops-yq-script-bump.yml": {
-    "name": "常规 GitOps 脚本更新",
-    "jobs": {
-      "bump": "常规 GitOps 脚本更新"
-    }
-  },
   ".github/workflows/frontend-docker-build-push.yml": {
     "name": "常规前端 Docker 镜像构建",
     "jobs": {
@@ -64,12 +46,6 @@
     "jobs": {
       "identity": "并发组标识",
       "migration": "常规迁移检查"
-    }
-  },
-  ".github/workflows/sync-pr-template.yml": {
-    "name": "同步组织 PR 模板",
-    "jobs": {
-      "sync": "同步 PR 模板"
     }
   },
   ".github/workflows/docker-build-push.yml": {
