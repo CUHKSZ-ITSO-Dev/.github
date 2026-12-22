@@ -1,6 +1,6 @@
 # CUHKSZ-ITSO-Dev 公共 GitHub 配置
 
-这个仓库集中维护组织内共享的 PR 模板、PR 规范检查和可复用 CI 工作流。只有主动引用本仓库的共享工作流或 action 的仓库才应用这里的规则；具体检查逻辑、工具版本、日志文本和集中配置尽量在这里统一调整，调用仓库只保留很薄的入口。
+这个仓库集中维护组织内共享的 CI 工作流、共享 action 和集中检查配置。只有主动引用本仓库的共享工作流或 action 的仓库才应用这里的规则；具体检查逻辑、工具版本、日志文本和集中配置尽量在这里统一调整，调用仓库只保留很薄的入口。
 
 ## 接入范围与调用方
 
@@ -28,11 +28,8 @@
 
 | 路径 | 用途 | 当前调用方 |
 | --- | --- | --- |
-| `.github/pull_request_template.md` | 组织统一 PR 模板，预填 Tark 关联行，要求填写影响、验证；背景和改动可按需要自由概括。 | 由 `.github/workflows/sync-pr-template.yml` 自动同步到调用 `pr-check.yml` 的仓库 |
-| `actions/check-pr-body/action.yml` | 读取公共 PR 模板中的二级标题，动态检查 PR 描述是否填写对应小节。 | 由 `pr-check.yml` 调用 |
 | `actions/ci-policy/action.yml` | 从可信配置读取集中检查参数；已登记仓库的旧调用参数不覆盖集中配置。 | 共享检查工作流内部使用 |
-| `.github/workflows/pr-check.yml` | 统一检查 commit 数量、Commit Message 和迁移文件；非草稿且目标为默认分支时检查 PR 描述。 | `Chat`、`open-platform`、`UI`、`UniAuth`、`ModelRouter`、`docparse` |
-| `.github/workflows/sync-pr-template.yml` | PR 模板进入 `main` 后，自动发现调用公共 PR 检查的仓库，为模板差异创建同步 PR，并由组织自动化令牌绕过门禁合并。 | 自动发现 |
+| `.github/workflows/pr-check.yml` | 统一检查 commit 数量、Commit Message 和迁移文件。 | `Chat`、`open-platform`、`UI`、`UniAuth`、`ModelRouter`、`docparse` |
 | `.github/workflows/stale-pr.yml` | 统一标记和关闭不活跃 PR，并维护 `stale` / `no-stale` 标签说明。 | `Chat`、`open-platform`、`UI`、`UniAuth`、`ModelRouter` |
 | `.github/workflows/golangci-lint.yml` | 统一 Go 静态检查，支持 LFS、CGO、子目录模块和 glob 变更过滤。 | `Chat`、`open-platform`、`UniAuth`、`Gateway`、`ModelRouter` |
 | `.github/workflows/go-test.yml` | GitHub-hosted runner 执行 Go Test，支持变更闭包定向与分片并发；磁盘不足清理后仍不足直接失败。 | `Chat`、`open-platform`、`UniAuth`、`Doubao-Speech-Service`、`ModelRouter` |
@@ -45,9 +42,6 @@
 | `.github/workflows/docker-build-push.yml` | 统一 Docker 镜像构建与推送流程，由调用方传入镜像名、上下文和 Dockerfile；支持按需 checkout 指定 ref，并可在 Git LFS 默认拉取后追加指定 include。 | `Chat`、`UniAuth`、`open-platform`、`Gateway`、`Doubao-Speech-Service`、`WebSearch`、`doc-intelligence`、`docparse`、`Docs`、`rag` |
 | `.github/workflows/ghcr-cleanup-container-versions.yml` | 统一清理 GHCR 容器包旧版本，默认保留最新 5 个版本。 | `doc-intelligence`、`rag` |
 | `.github/workflows/frontend-docker-build-push.yml` | 统一前端构建后再构建 Docker 镜像的流程，用于 Dockerfile 依赖预构建静态目录的项目；支持按需生成同源 `version-data.json`，字段包含版本、完整提交 SHA、提交链接、构建时间、拉取请求和拉取请求链接。版本页状态由 Gateway 聚合时统一判断。 | `UniAuth` |
-| `.github/workflows/frontend-release-assets.yml` | 统一前端静态制品构建、打包和 GitHub Release 发布流程；支持按需生成同源 `version-data.json`，字段包含版本、完整提交 SHA、提交链接、构建时间、拉取请求和拉取请求链接。版本页状态由 Gateway 聚合时统一判断。 | 当前无调用仓库 |
-| `.github/workflows/gitops-yq-bump.yml` | 统一 GitOps 仓库 checkout、yq 更新、提交和重试推送流程。具体仓库、路径和字段由调用方传入。 | 当前无调用仓库 |
-| `.github/workflows/gitops-yq-script-bump.yml` | 统一 GitOps 仓库 checkout、yq 安装、脚本式多文件更新、提交和重试推送流程。适用于一次发布需要同时更新 values、Chart.yaml 等多个 YAML 文件的仓库。 | `Docs` |
 
 调用仓库只保留触发入口、共享工作流引用和多配置必需的 `check-profile` 等少量参数；公共检查逻辑、工具版本、检查命令和集中配置集中在这里维护。发布、部署、制品构建的通用机械步骤可以复用本仓库工作流；具体部署仓库、环境路径、集群字段、对象存储端点、Secret 名称映射和内部架构说明仍由各调用仓库自行维护。
 
@@ -68,22 +62,6 @@
 共享 PR 检查由各调用仓库的入口工作流触发，检查参数由 `actions/ci-policy/policy.json`
 集中维护。新增调用方时，同时核对 `ready_for_review` 与外层 `on.paths`，共享范围配置无法补救
 未被 GitHub 触发的工作流。`doc-intelligence` 的测试范围包含测试工作流与覆盖率配置。
-
-## PR 模板自动同步
-
-`.github/pull_request_template.md` 合入 `main` 后，`sync-pr-template.yml` 会通过
-GitHub 代码搜索发现所有调用
-`CUHKSZ-ITSO-Dev/.github/.github/workflows/pr-check.yml@main` 的非归档、非 fork
-仓库。目标模板不一致时，流程会重建 `automation/sync-pr-template` 分支、创建
-同步 PR，并用目标仓库启用的合并方式执行管理员合并。手动运行工作流时可启用
-`dry-run`，只列出需要同步的仓库。同步工作流或脚本本身进入 `main` 时也会执行
-一次幂等同步，用于首次启用和逻辑升级。
-
-自动化使用 Actions secret `CLUSTER_GITOPS_TOKEN`。该令牌必须能够读取
-组织代码搜索结果，在目标仓库创建分支和 PR，并具备通过 `gh pr merge --admin`
-绕过默认分支规则的仓库管理员权限。若令牌缺失、不可见目标仓库或无法管理员
-合并，流程会失败并保留已创建的同步 PR，不会退化为直接推送默认分支。新增仓库
-只需向该令牌开放仓库、调用公共 `pr-check.yml@main`，无需维护静态仓库清单。
 
 ## 开发服标签发布协议
 
