@@ -8,7 +8,7 @@ readonly sync_branch="automation/sync-pr-template"
 readonly commit_message="chore(pr): 同步组织 PR 模板"
 readonly pull_title="chore(pr): 同步组织 PR 模板"
 
-: "${GH_TOKEN:?缺少 ITSO_AUTOMATION_TOKEN}"
+: "${GH_TOKEN:?缺少 CLUSTER_GITOPS_TOKEN}"
 : "${OWNER:?缺少组织名}"
 : "${SOURCE_REPOSITORY:?缺少源仓库名}"
 : "${SOURCE_SHA:?缺少源提交 SHA}"

@@ -32,7 +32,7 @@ on:
         type: string
         default: v4.45.4
     secrets:
-      ITSO_AUTOMATION_TOKEN:
+      CLUSTER_GITOPS_TOKEN:
         required: true
 
 permissions:
@@ -47,7 +47,7 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           repository: ${{ inputs.repository }}
-          token: ${{ secrets.ITSO_AUTOMATION_TOKEN }}
+          token: ${{ secrets.CLUSTER_GITOPS_TOKEN }}
           ref: ${{ inputs.ref }}
           fetch-depth: 0
           path: ${{ inputs.checkout-path }}

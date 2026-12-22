@@ -34,7 +34,7 @@ jobs:
 
       - name: 同步并合并目标仓库 PR
         env:
-          GH_TOKEN: ${{ secrets.ITSO_AUTOMATION_TOKEN }}
+          GH_TOKEN: ${{ secrets.CLUSTER_GITOPS_TOKEN }}
           OWNER: ${{ github.repository_owner }}
           SOURCE_REPOSITORY: ${{ github.repository }}
           SOURCE_SHA: ${{ github.sha }}
