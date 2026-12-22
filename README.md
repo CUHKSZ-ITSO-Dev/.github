@@ -15,7 +15,6 @@
 | `Cluster` | Helm Check |
 | `Doubao-Speech-Service` | Go Test（含迁移文件与迁移往返检查） |
 | `Gateway` | golangci-lint、前端检查（新版/旧版登录页） |
-| `ITSM` | 前端检查 |
 | `ModelRouter` | Go Test（Dashboard/Operator/Router）、golangci-lint（Router/Dashboard）、前端检查、Python 检查、PR 规范检查、不活跃 PR |
 | `docparse` | Python 静态检查与测试、PR 规范检查 |
 | `WebSearch` | Python 检查 |
@@ -36,16 +35,16 @@
 | `.github/workflows/sync-pr-template.yml` | PR 模板进入 `main` 后，自动发现调用公共 PR 检查的仓库，为模板差异创建同步 PR，并由组织自动化令牌绕过门禁合并。 | 自动发现 |
 | `.github/workflows/stale-pr.yml` | 统一标记和关闭不活跃 PR，并维护 `stale` / `no-stale` 标签说明。 | `Chat`、`open-platform`、`UI`、`UniAuth`、`ModelRouter` |
 | `.github/workflows/golangci-lint.yml` | 统一 Go 静态检查，支持 LFS、CGO、子目录模块和 glob 变更过滤。 | `Chat`、`open-platform`、`UniAuth`、`Gateway`、`ModelRouter` |
-| `.github/workflows/go-test.yml` | 原 Actions 执行 Go Test，支持变更闭包定向与分片并发，`Chat`、`open-platform`、`UniAuth` 仅在磁盘不足时回退 DevPortal。 | `Chat`、`open-platform`、`UniAuth`、`Doubao-Speech-Service`、`ModelRouter` |
+| `.github/workflows/go-test.yml` | GitHub-hosted runner 执行 Go Test，支持变更闭包定向与分片并发；磁盘不足清理后仍不足直接失败。 | `Chat`、`open-platform`、`UniAuth`、`Doubao-Speech-Service`、`ModelRouter` |
 | `.github/workflows/frontend-suite.yml` | 组合 Lint 与 Chromium、Firefox、WebKit 四项并行检查，调用入口无需参数。 | `UI` |
-| `.github/workflows/frontend-check.yml` | 统一前端检查，支持 Node、pnpm/npm、缓存、Playwright、glob 变更过滤和自定义检查命令；按集中配置支持多名称 profile 与分片并发。 | `UI`（经 `frontend-suite.yml`）、`UniAuth`、`Gateway`、`ITSM`、`ModelRouter` |
+| `.github/workflows/frontend-check.yml` | 统一前端检查，支持 Node、pnpm/npm、缓存、Playwright、glob 变更过滤和自定义检查命令；按集中配置支持多名称 profile 与分片并发。 | `UI`（经 `frontend-suite.yml`）、`UniAuth`、`Gateway`、`ModelRouter` |
 | `.github/workflows/python-uv-check.yml` | 统一 Python uv 检查，支持 uv 安装依赖、路径过滤、环境变量注入、集中检查命令与多名称 profile。 | `WebSearch`、`doc-intelligence`、`ModelRouter`、`docparse` |
 | `.github/workflows/python-uv-redis-rabbitmq-check.yml` | 统一带 Redis / RabbitMQ 服务的 Python uv 集成检查；版本、命令、环境变量与范围由集中配置管理。 | `doc-intelligence` |
 | `.github/workflows/migration-check.yml` | 统一 PostgreSQL / SQL Server 迁移检查，默认保护历史迁移不可修改或删除。 | `Chat`、`open-platform`、`UniAuth` |
 | `.github/workflows/helm-check.yml` | 统一集群 Chart 检查、版本固定和仓库交付契约验证。 | `Cluster` |
 | `.github/workflows/docker-build-push.yml` | 统一 Docker 镜像构建与推送流程，由调用方传入镜像名、上下文和 Dockerfile；支持按需 checkout 指定 ref，并可在 Git LFS 默认拉取后追加指定 include。 | `Chat`、`UniAuth`、`open-platform`、`Gateway`、`Doubao-Speech-Service`、`WebSearch`、`doc-intelligence`、`docparse`、`Docs`、`rag` |
 | `.github/workflows/ghcr-cleanup-container-versions.yml` | 统一清理 GHCR 容器包旧版本，默认保留最新 5 个版本。 | `doc-intelligence`、`rag` |
-| `.github/workflows/frontend-docker-build-push.yml` | 统一前端构建后再构建 Docker 镜像的流程，用于 Dockerfile 依赖预构建静态目录的项目；支持按需生成同源 `version-data.json`，字段包含版本、完整提交 SHA、提交链接、构建时间、拉取请求和拉取请求链接。版本页状态由 Gateway 聚合时统一判断。 | `UniAuth`、`ITSM` |
+| `.github/workflows/frontend-docker-build-push.yml` | 统一前端构建后再构建 Docker 镜像的流程，用于 Dockerfile 依赖预构建静态目录的项目；支持按需生成同源 `version-data.json`，字段包含版本、完整提交 SHA、提交链接、构建时间、拉取请求和拉取请求链接。版本页状态由 Gateway 聚合时统一判断。 | `UniAuth` |
 | `.github/workflows/frontend-release-assets.yml` | 统一前端静态制品构建、打包和 GitHub Release 发布流程；支持按需生成同源 `version-data.json`，字段包含版本、完整提交 SHA、提交链接、构建时间、拉取请求和拉取请求链接。版本页状态由 Gateway 聚合时统一判断。 | 当前无调用仓库 |
 | `.github/workflows/gitops-yq-bump.yml` | 统一 GitOps 仓库 checkout、yq 更新、提交和重试推送流程。具体仓库、路径和字段由调用方传入。 | 当前无调用仓库 |
 | `.github/workflows/gitops-yq-script-bump.yml` | 统一 GitOps 仓库 checkout、yq 安装、脚本式多文件更新、提交和重试推送流程。适用于一次发布需要同时更新 values、Chart.yaml 等多个 YAML 文件的仓库。 | `Docs` |
@@ -115,7 +114,7 @@ Go、静态检查、前端、迁移和 PR 规范工作流统一维护稳定工�
 
 所有调用共享 PR 检查执行器的调用仓库都登记在 `actions/ci-policy/policy.json`：
 
-- Go Test、golangci-lint、迁移、Helm、前端与 PR 规范相关：`Chat`、`UniAuth`、`open-platform`、`UI`、`Cluster`、`Doubao-Speech-Service`、`Gateway`、`ITSM`、`ModelRouter`、`docparse`。
+- Go Test、golangci-lint、迁移、Helm、前端与 PR 规范相关：`Chat`、`UniAuth`、`open-platform`、`UI`、`Cluster`、`Doubao-Speech-Service`、`Gateway`、`ModelRouter`、`docparse`。
 - Python uv 检查：`WebSearch`、`doc-intelligence`、`ModelRouter`、`docparse`。
 
 `Docs` 与 `rag` 当前只复用 Docker 镜像发布、GitOps 更新或 GHCR 清理流程，没有调用共享 PR 检查，因此不登记在集中配置清单中。共享工作流从自身 action 的可信 checkout 读取配置，按 `github.repository`、检查类型和可选的 `check-profile` 选择；已登记仓库传入的旧 `with` 参数不覆盖集中配置。单配置仓库直接使用集中配置；多配置场景通过 `check-profile` 指定固定配置：`Gateway` 前端的新版/旧版登录页，`ModelRouter` 的三个 Go 模块和两个 Go lint 模块，以及 `docparse` 的 Python lint 与两种 3.14 测试构建。多配置仓库未传 `check-profile` 的旧入口暂按原调用参数兼容，合入携带 `check-profile` 的薄入口后统一走集中配置。Python 检查的版本、依赖安装命令、环境变量、检查命令与路径过滤也由集中配置管理。
@@ -134,7 +133,7 @@ UI 全量 E2E 每引擎两片，核心车道与复用核心分片配置的定向
 
 `前端浏览器基准` 工作流在本仓库手动运行，对同一个 UI 提交 SHA 比较三浏览器的一、两个 worker，关闭重试并核对完整用例身份、预期结果、跳过状态和首次执行结果；缺失报告、空执行、失败、flaky 或覆盖差异均失败。UI 代码只检出到临时 runner，不写入 UI 仓库。工作流使用现有 `ITSO_AUTOMATION_TOKEN` 只读检出私有 UI 仓库，检出后移除 Git 凭据；运行前确保该 token 仍有读取权限。调整镜像或并行度前执行此基准，不用耗时改善替代覆盖核对。共享组件、页面和浏览器行为仍按 UI 仓库自己的 E2E 契约验证，不能只凭文件路径推断所有使用方都已覆盖；新增定向映射须核对实际调用方和运行时断言。
 
-调用入口与集中配置沿用现有代码审查规则，不额外配置 CODEOWNERS。集中配置按仓库分别维护测试目录、数据库版本、准备命令、路径过滤、LFS/CGO 和前端工具要求；共享执行器只负责通用步骤。调用仓库新增测试环境、模块或依赖时同步更新对应仓库配置，不能把所有仓库强行套用同一组参数。未登记在集中配置中的共享调用方继续使用原有调用参数。`Chat`、`UniAuth`、`open-platform` 保留原 Go Test 入口；GitHub runner 明确磁盘不足时，统一工作流把回退请求写成 head SHA 上的 commit status（runner 无法直连内网 DevPortal），DevPortal 轮询发现后在内网执行同一 commit 并把结果写回同一 status，最终仍由原 Actions Go Test job 给出结论；该通道要求入口 workflow 授予 `statuses: write`。普通测试失败不触发回退，DevPortal 不扫描开放 PR 自动补测。PR 测试直接执行最后推送的 head，不依赖合并预览或合并冲突判定。
+调用入口与集中配置沿用现有代码审查规则，不额外配置 CODEOWNERS。集中配置按仓库分别维护测试目录、数据库版本、准备命令、路径过滤、LFS/CGO 和前端工具要求；共享执行器只负责通用步骤。调用仓库新增测试环境、模块或依赖时同步更新对应仓库配置，不能把所有仓库强行套用同一组参数。未登记在集中配置中的共享调用方继续使用原有调用参数。`Chat`、`UniAuth`、`open-platform` 保留原 Go Test 入口；PR 测试直接执行最后推送的 head，不依赖合并预览或合并冲突判定。
 
 ### 检查范围与等待时间
 
@@ -144,7 +143,7 @@ UI 全量 E2E 每引擎两片，核心车道与复用核心分片配置的定向
 - Go 测试在 PR 无相关改动时不 checkout 调用仓库代码；执行测试时使用浅 checkout。Go 缓存按工具链版本区分，编译缓存允许同键前缀回退以覆盖依赖升级场景，模块下载缓存按依赖锁定文件为键。数据库镜像在 checkout 后后台预拉取，就绪等待隐藏在 Go 安装与编译期间。Python 检查开启 uv 缓存。当前共享调用仓库的前端、Python 版本、命令和路径参数由集中配置管理，未登记调用方的旧参数继续兼容保留；Redis/RabbitMQ 集成测试继续需要完整 runner 和服务，不能改用 slim。
 - 各检查只取消同一 PR、同一调用工作流和同一入参组合的过期任务；push 不自动取消。调用共享 PR 检查的入口工作流应在自身顶层设置 `entry-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}` 并发组并仅在 PR 上取消：GitHub 对同一 PR 重复投递事件时，新运行先原子取消整轮旧运行，避免共享执行器内多个 job 并发组各自竞争取消而让两个运行都显示 cancelled；非 PR 事件以 `github.run_id` 隔离，不影响 main push 与其他手动运行。该顶层并发组受 GitHub reusable workflow 限制，只能由调用仓库的入口 workflow 声明，本仓库的 reusable workflow 无法替调用方注入。带参共享检查工作流（Go Test、golangci-lint、迁移、Docker 构建、前端、两种 Python 检查）的并发组统一以 `actions/concurrency-key` 对全部入参计算的调用指纹结尾：同一调用工作流以不同入参（如不同检查命令、浏览器、数据库、镜像、profile）多次调用时组不同、互不取消，入参不变的新提交仍按原组取代旧运行；指纹由各工作流前置的 `identity`（或既有计划 job 首步）计算，取代因此推迟该前置 job 的启动时长。push 事件上不同入参的调用也因组不同而并行执行，不再排队串行。Go Test 计划与分片按各自并发组取消，聚合 job 使用独立并发组；被取代运行的聚合不再写回失败结论，结果以最新运行为准。调用指纹契约由 `actions/ci-policy/test_shared_concurrency.py` 统一验证（含直接执行 action 脚本的行为测试），并发组不得改回手工枚举入参。GitHub 托管 runner 的排队仍由 GitHub 分配；`ubuntu-slim` 同样受账户并发限制，轻量化不能保证零等待。
 
-DevPortal Go Test 使用每任务独立、有容量限制的临时缓存，避免恢复大型 Actions 缓存导致磁盘耗尽。Actions 在空间不足时一次性深度清理：完整的 SDK 清单、`/opt/hostedtoolcache`（保留 Go 工具链）以及与测试无关的预装 Docker 镜像，不做「清到刚好够」的截断；恢复编译缓存与模块下载缓存之后、编译空间检查之前再次执行同样的清理，因为缓存恢复、工具链下载和后台镜像拉取发生在首轮清理之后。不恢复体积更大的模块解压目录——下载缓存按内容寻址，解压仍在本地完成。Go Test 缓存以操作系统、架构、Go 版本和依赖锁定文件为键，不再为每个提交 SHA 上传一份相同依赖及编译缓存；分片场景按分片编号区分后缀并允许同键前缀回退。依赖未变且缓存命中时不重复保存；Go 仍根据源码及编译参数判断哪些包需要重新编译。新缓存键不回退到旧的大型缓存。Git LFS 缓存按所需文件的对象 OID 集合生成键，Go Test 与 lint 复用相同二进制对象，普通代码变更不再制造重复 LFS 缓存。PR 缓存仍受 GitHub 分支作用域限制，无法在不同 PR 之间任意共享；不通过增加工作流、付费 runner 或提高缓存上限绕过这个限制。
+Go Test 使用每任务独立、有容量限制的临时缓存，避免恢复大型 Actions 缓存导致磁盘耗尽。Actions 在空间不足时一次性深度清理：完整的 SDK 清单、`/opt/hostedtoolcache`（保留 Go 工具链）以及与测试无关的预装 Docker 镜像，不做「清到刚好够」的截断；恢复编译缓存与模块下载缓存之后、编译空间检查之前再次执行同样的清理，因为缓存恢复、工具链下载和后台镜像拉取发生在首轮清理之后。不恢复体积更大的模块解压目录——下载缓存按内容寻址，解压仍在本地完成。Go Test 缓存以操作系统、架构、Go 版本和依赖锁定文件为键，不再为每个提交 SHA 上传一份相同依赖及编译缓存；分片场景按分片编号区分后缀并允许同键前缀回退。依赖未变且缓存命中时不重复保存；Go 仍根据源码及编译参数判断哪些包需要重新编译。新缓存键不回退到旧的大型缓存。Git LFS 缓存按所需文件的对象 OID 集合生成键，Go Test 与 lint 复用相同二进制对象，普通代码变更不再制造重复 LFS 缓存。PR 缓存仍受 GitHub 分支作用域限制，无法在不同 PR 之间任意共享；不通过增加工作流、付费 runner 或提高缓存上限绕过这个限制。
 
 ### 变更识别与检查范围
 
@@ -174,9 +173,9 @@ UI 的 lint profile 对可靠 PR 使用以下规则，其他事件及证据不�
 
 其他 UI 源码定向映射覆盖公告预览页自身及其单测，以及手册输入面（`docs/manual/`、`docs/open-platform/`、`docs/resources/`、`src/manual/` 前缀）到十个手册 spec 的映射——手册正文变更不再漏检，也不再触发无关全量；独立 E2E 文件变更还会执行产品路由、校园入口和主题冒烟。公告共享组件同时用于生产弹窗和历史页，现有冒烟将公告状态置为无新公告，不能证明激活后的生产行为，因此修改这些共享组件仍执行全量。路由、store、全局样式、依赖、构建配置和未映射模块执行核心套件（手册视觉用例除外）。新增映射先核验用例确实激活相关行为，不能以 import 图、URL 或文件名相似替代证据。选中用例在旧分支上不存在时回退全量，不使用 `--pass-with-no-tests`。
 
-新机制不改已有 workflow/job 的名称和 ID，`workflow-identities.json` 及测试保护这些身份。跳过发生在 job/step 内，保留既有必需检查结果。Go Test 拆分为计划、分片与聚合 job：计划在单个 job 内完成路径过滤与包级分片计算，分片 job 按 matrix 并发执行且各自保留磁盘不足回退，聚合 job 沿用原 `Go Test` 名称汇总必需检查结果。前端检查同样拆分为计划、分片与聚合 job：计划完成路径过滤、用例选择与分片数计算，分片 job 按 matrix 并发执行，聚合 job 沿用原 `前端检查` 名称汇总必需检查结果。
+新机制不改已有 workflow/job 的名称和 ID，`workflow-identities.json` 及测试保护这些身份。跳过发生在 job/step 内，保留既有必需检查结果。Go Test 拆分为计划、分片与聚合 job：计划在单个 job 内完成路径过滤与包级分片计算，分片 job 按 matrix 并发执行，聚合 job 沿用原 `Go Test` 名称汇总必需检查结果。前端检查同样拆分为计划、分片与聚合 job：计划完成路径过滤、用例选择与分片数计算，分片 job 按 matrix 并发执行，聚合 job 沿用原 `前端检查` 名称汇总必需检查结果。
 
-集中配置可把 `go-test` 的 `single-runner` 置为 true，将全部分片合并为一个 matrix 项（检查按实际范围显示为「Go Test 定向」或「Go Test 全量」，检查列表由 N+2 条收敛为 3 条），由 `go-test-hosted/shards.py` 在同一 job 内并行执行各组：每组检出独立 `git worktree` 并以 `GO_TEST_GROUP_INDEX` 区分，prepare-command 逐组执行且其写入的 `$GITHUB_ENV` 仅作用于本组。需要数据库隔离的仓库应在 prepare-command 中按该变量派生库名（`UniAuth` 以 `_g<index>` 为后缀）；未派生且组间存在共享外部状态的仓库不得开启。使用 Git LFS 的仓库暂不适用，worktree 不携带 LFS 内容。非磁盘失败的回退步如实报告 `--- FAIL` 测试名而非笼统提示；磁盘不足但仓库未启用 DevPortal 回退时单独报错。公共仓库只能控制调用后的执行范围：调用入口若在 `on.paths` 中漏列文件，共享流程无法补启动该 workflow；`doc-intelligence` 的现有入口仍存在这一上游限制，需在调用仓库单独维护。Docker 的调用方若要缩小范围，也须按自己的 context 明确传参；本次不推测私有业务构建输入。
+集中配置可把 `go-test` 的 `single-runner` 置为 true，将全部分片合并为一个 matrix 项（检查按实际范围显示为「Go Test 定向」或「Go Test 全量」，检查列表由 N+2 条收敛为 3 条），由 `go-test-hosted/shards.py` 在同一 job 内并行执行各组：每组检出独立 `git worktree` 并以 `GO_TEST_GROUP_INDEX` 区分，prepare-command 逐组执行且其写入的 `$GITHUB_ENV` 仅作用于本组。需要数据库隔离的仓库应在 prepare-command 中按该变量派生库名（`UniAuth` 以 `_g<index>` 为后缀）；未派生且组间存在共享外部状态的仓库不得开启。使用 Git LFS 的仓库暂不适用，worktree 不携带 LFS 内容。失败时如实报告 `--- FAIL` 测试名而非笼统提示，磁盘不足单独报错。公共仓库只能控制调用后的执行范围：调用入口若在 `on.paths` 中漏列文件，共享流程无法补启动该 workflow；`doc-intelligence` 的现有入口仍存在这一上游限制，需在调用仓库单独维护。Docker 的调用方若要缩小范围，也须按自己的 context 明确传参；本次不推测私有业务构建输入。
 
 维护范围策略时运行 `ci-scope`、`ci-e2e`、`ci-policy`、`go-test-plan` 的测试以及现有配置检查和 actionlint，并回放真实 PR 文件列表与 Playwright `--list` 核对选择结果；改变运行时测试行为须补相关浏览器执行。外部 Actions 固定为完整语义化版本，版本一致性和禁止浮动主版本由 `actions/ci-policy/test_workflow_contract.py` 校验；升级前核对 release notes 的破坏性变更和输入兼容性。所有范围判断和选择的用例写入 Actions summary，便于区分定向执行、完整回退和跳过原因。
 

@@ -11,10 +11,6 @@ TEST_FAILURE = re.compile(r'--- FAIL:\s*(\S+)')
 PACKAGE_FAILURE = re.compile(r'^FAIL\s+(\S+)')
 
 
-def marker():
-    return Path(os.environ['RUNNER_TEMP']) / 'go-test-disk-exhausted'
-
-
 def summary_marker():
     return Path(os.environ['RUNNER_TEMP']) / 'go-test-failure-summary'
 
@@ -24,10 +20,6 @@ def reason_marker():
 
 
 def record_disk_failure(reason):
-    # The preflight reserves room for the tiny handoff; no test output is stored.
-    reserve = marker().with_name('go-test-handoff-reserve')
-    reserve.unlink(missing_ok=True)
-    marker().write_text('disk-exhausted\n')
     reason_marker().write_text(reason + '\n')
 
 
@@ -75,10 +67,4 @@ def check_space():
 
 
 if __name__ == '__main__':
-    reserve = marker().with_name('go-test-handoff-reserve')
-    if not reserve.exists() and not marker().exists():
-        try:
-            reserve.write_bytes(b'0' * (1024 * 1024))
-        except OSError:
-            pass
     sys.exit(check_space() if '--check-space' in sys.argv else capture(os.environ['CAPTURE_COMMAND']))

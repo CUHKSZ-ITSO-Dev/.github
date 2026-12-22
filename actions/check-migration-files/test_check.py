@@ -90,7 +90,7 @@ class MigrationFilesTest(unittest.TestCase):
             repository = 'CUHKSZ-ITSO-Dev/' + repo
             self.assertEqual(check.configuration(repository.lower(), entry)['directory'], directory)
             self.assertIsNone(check.configuration(repository, 'wrong-entry'))
-        for repo in ['UI', 'Gateway', 'ITSM', 'Docs', 'rag', 'docparse', 'unknown']:
+        for repo in ['UI', 'Gateway', 'Docs', 'rag', 'docparse', 'unknown']:
             self.assertIsNone(check.configuration('CUHKSZ-ITSO-Dev/' + repo, 'pr-check'))
 
     def test_historical_sql_changes_and_deletions_fail(self):

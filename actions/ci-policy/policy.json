@@ -358,17 +358,6 @@
         }
       }
     },
-    "CUHKSZ-ITSO-Dev/ITSM": {
-      "frontend-check": {
-        "working-directory": "frontend",
-        "node-version": "26",
-        "pnpm-version": "12.4.2",
-        "cache-dependency-path": "frontend/pnpm-lock.yaml",
-        "changed-paths": "frontend/**\ninternal/**\ncmd/**\ngo.mod\ngo.sum\ndocs/规范/**\ndocs/维护手册.md\nAGENTS.md\nhooks/pre-commit\n.github/workflows/frontend-build.yml\n.github/workflows/frontend-lint.yml\n",
-        "playwright-browsers": "chromium",
-        "check-command": "GOTOOLCHAIN=auto go -C .. test -race ./...\nGOTOOLCHAIN=auto go -C .. vet ./...\npnpm run check\n"
-      }
-    },
     "CUHKSZ-ITSO-Dev/ModelRouter": {
       "go-test": {
         "profiles": {

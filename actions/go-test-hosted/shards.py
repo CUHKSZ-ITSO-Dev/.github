@@ -114,7 +114,7 @@ def run_group(index, packages, workspace, workdir, prepare, flags, temp, test_co
     with log.open('wb') as sink:
         code = add_worktree(index, workspace, checkout, sink)
         if code:
-            # capture.py 把 "FAIL <名称>" 收进失败摘要，回退步骤据此报基础设施失败而非测试失败
+            # capture.py 把 "FAIL <名称>" 收进失败摘要，供失败报告区分测试失败与基础设施失败
             status = f'FAIL\t分片{index}工作区准备失败（git-worktree-exit-{code}，未执行测试）'
         else:
             cwd = checkout / workdir
