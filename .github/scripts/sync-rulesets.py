@@ -101,6 +101,7 @@ def desired_ruleset(config: dict, repo_config: dict) -> dict:
             }
         },
         "rules": rules,
+        "bypass_actors": defaults.get("bypass_actors", []),
     }
 
 
@@ -136,7 +137,7 @@ def main() -> int:
         try:
             existing = find_branch_ruleset(owner, repo, branch)
             if existing:
-                payload = {**desired, "bypass_actors": existing.get("bypass_actors", [])}
+                payload = desired
                 request(
                     "PUT",
                     f"/repos/{owner}/{repo}/rulesets/{existing['id']}",
