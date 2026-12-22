@@ -1,0 +1,107 @@
+name: Go Test（真实 Redis）
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        required: false
+        type: string
+        default: "."
+      go-version-file:
+        required: false
+        type: string
+        default: "go.mod"
+      cache-dependency-path:
+        required: false
+        type: string
+        default: "go.sum"
+      lfs-include:
+        required: false
+        type: string
+        default: "lib/linux-amd64/*,internal/service/tokencount/assets/*"
+
+permissions:
+  contents: read
+
+jobs:
+  real-redis:
+    name: Go Test（真实 Redis）
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: shared-go-test-real-redis-${{ github.repository }}-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    services:
+      redis:
+        image: redis:8.10
+        ports:
+          - 127.0.0.1:6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        ports:
+          - 127.0.0.1:1433:1433
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: "DevPass123!"
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'DevPass123!' -C -Q 'SELECT 1' -b"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 36
+          --health-start-period 10s
+    env:
+      CHAT_TEST_REDIS_ADDR: 127.0.0.1:6379
+      CHAT_TEST_REDIS_DB: "15"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 拉取 Git LFS 文件
+        if: inputs.lfs-include != ''
+        run: |
+          set -euo pipefail
+          git lfs pull --include="${{ inputs.lfs-include }}"
+
+      - name: 安装 Go
+        uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: ${{ inputs.go-version-file }}
+          cache-dependency-path: ${{ inputs.cache-dependency-path }}
+
+      - name: 跑 manual_redis 测试
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          CGO_ENABLED: "1"
+        run: |
+          set -euo pipefail
+          export CGO_LDFLAGS="-L$PWD/lib/linux-amd64"
+          status=0
+          grep -rl --include='*_test.go' '^//go:build manual_redis' . > "$RUNNER_TEMP/manual-redis-files" || status=$?
+          if [ "$status" -gt 1 ]; then
+            echo "::error::扫描 manual_redis 测试时 grep 出错（退出码 $status），包列表可能不全"
+            exit 1
+          fi
+          xargs -r -n1 dirname < "$RUNNER_TEMP/manual-redis-files" | sort -u > "$RUNNER_TEMP/manual-redis-dirs"
+          mapfile -t dirs < "$RUNNER_TEMP/manual-redis-dirs"
+          if [ "${#dirs[@]}" -eq 0 ]; then
+            echo "::error::没有找到带 manual_redis 标签的测试"
+            exit 1
+          fi
+          printf '测试包：%s\n' "${dirs[@]}"
+          go test -tags manual_redis -race -count=1 -v "${dirs[@]}" 2>&1 | tee "$RUNNER_TEMP/real-redis.log"
+          if grep -q -- '--- SKIP' "$RUNNER_TEMP/real-redis.log"; then
+            echo "::error::有用例被跳过，真实 Redis 没有接上"
+            exit 1
+          fi
+          if ! grep -q -- '--- PASS' "$RUNNER_TEMP/real-redis.log"; then
+            echo "::error::没有任何 manual_redis 用例真的跑过"
+            exit 1
+          fi

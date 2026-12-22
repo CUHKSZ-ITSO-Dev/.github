@@ -1,0 +1,76 @@
+name: Python 基线比对
+
+on:
+  workflow_call:
+    inputs:
+      tika-image:
+        required: false
+        type: string
+        default: "apache/tika:4.0.0-full"
+      tika-config:
+        required: false
+        type: string
+        default: "deploy/tika/tika-config.json"
+      sync-command:
+        required: false
+        type: string
+        default: 'uv venv --python 3.14+freethreaded && uv pip install -e ".[dev]"'
+      check-command:
+        required: false
+        type: string
+        default: ".venv/bin/python -m pytest -m golden"
+      env-vars:
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  golden:
+    name: 基线比对
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 启动 Tika
+        run: |
+          set -euo pipefail
+          docker run -d --name tika -p 9998:9998 \
+            -v "$PWD/${{ inputs.tika-config }}:/config/tika-config.json:ro" \
+            "${{ inputs.tika-image }}" \
+            -c /config/tika-config.json -h 0.0.0.0 -p 9998
+          for i in $(seq 1 60); do
+            curl -sf --max-time 3 http://127.0.0.1:9998/version && break
+            [ "$i" = 60 ] && { echo "tika 未就绪"; docker logs tika; exit 1; }
+            sleep 2
+          done
+
+      - name: 安装 uv
+        uses: astral-sh/setup-uv@v10.4.2
+
+      - name: 加载环境变量
+        if: inputs.env-vars != ''
+        env:
+          ENV_VARS: ${{ inputs.env-vars }}
+        run: |
+          set -euo pipefail
+          while IFS= read -r line; do
+            [ -n "$line" ] || continue
+            echo "$line" >> "$GITHUB_ENV"
+          done <<< "$ENV_VARS"
+
+      - name: 建立环境
+        run: ${{ inputs.sync-command }}
+
+      - name: 执行基线比对
+        run: ${{ inputs.check-command }}
+
+      - name: 失败时打印 Tika 日志
+        if: failure()
+        run: docker logs tika --tail 50
