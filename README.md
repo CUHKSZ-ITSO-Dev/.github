@@ -35,8 +35,7 @@
 | `.github/workflows/go-test.yml` | GitHub-hosted runner 执行 Go Test，支持变更闭包定向与分片并发；磁盘不足清理后仍不足直接失败。 | `Chat`、`open-platform`、`UniAuth`、`Doubao-Speech-Service`、`ModelRouter` |
 | `.github/workflows/go-test-real-redis.yml` | 在 Redis/MSSQL 服务容器上执行 `manual_redis` Go 测试，集中管理真实依赖测试环境。 | `Chat` |
 | `.github/workflows/dev-seed-check.yml` | 统一执行开发种子检查脚本，集中管理 Go 环境和脚本入口。 | `UniAuth` |
-| `.github/workflows/frontend-suite.yml` | 组合 Lint 与 Chromium、Firefox、WebKit 四项并行检查，调用入口无需参数。 | `UI` |
-| `.github/workflows/frontend-check.yml` | 统一前端检查，支持 Node、pnpm/npm、缓存、Playwright、glob 变更过滤和自定义检查命令；按集中配置支持多名称 profile 与分片并发。 | `UI`（经 `frontend-suite.yml`）、`UniAuth`、`Gateway`、`ModelRouter` |
+| `.github/workflows/frontend-check.yml` | 统一前端检查，支持 Node、pnpm/npm、缓存、Playwright、glob 变更过滤和自定义检查命令；按集中配置支持多名称 profile 与分片并发。 | `UI`、`UniAuth`、`Gateway`、`ModelRouter` |
 | `.github/workflows/python-uv-check.yml` | 统一 Python uv 检查，支持 uv 安装依赖、路径过滤、环境变量注入、集中检查命令与多名称 profile。 | `WebSearch`、`doc-intelligence`、`ModelRouter`、`docparse` |
 | `.github/workflows/python-uv-redis-rabbitmq-check.yml` | 统一带 Redis / RabbitMQ 服务的 Python uv 集成检查；版本、命令、环境变量与范围由集中配置管理。 | `doc-intelligence` |
 | `.github/workflows/python-golden-check.yml` | 启动 Tika 服务并执行 Python 基线比对，集中管理基线测试环境和命令。 | `docparse` |
@@ -102,7 +101,7 @@ Go、静态检查、前端、迁移和 PR 规范工作流统一维护稳定工�
 
 `Docs` 与 `rag` 当前只复用 Docker 镜像发布、GitOps 更新或 GHCR 清理流程，没有调用共享 PR 检查，因此不登记在集中配置清单中。共享工作流从自身 action 的可信 checkout 读取配置，按 `github.repository`、检查类型和可选的 `check-profile` 选择；已登记仓库传入的旧 `with` 参数不覆盖集中配置。单配置仓库直接使用集中配置；多配置场景通过 `check-profile` 指定固定配置：`Gateway` 前端的新版/旧版登录页，`ModelRouter` 的三个 Go 模块和两个 Go lint 模块，以及 `docparse` 的 Python lint 与两种 3.14 测试构建。多配置仓库未传 `check-profile` 的旧入口暂按原调用参数兼容，合入携带 `check-profile` 的薄入口后统一走集中配置。Python 检查的版本、依赖安装命令、环境变量、检查命令与路径过滤也由集中配置管理。
 
-`UI` 的前端入口无 `with` 参数，仅调用 `frontend-suite.yml`；组合层在公共仓库选择四个固定配置，通用 `frontend-check.yml` 执行器从集中配置读取细则。分别提供 Lint（静态检查、i18n、单测、构建）和三个引擎的 E2E；Node 24、pnpm 12.2.1、路径过滤和执行命令均由集中配置管理。旧 UI 入口按原有浏览器字段映射到固定兼容配置：Chromium 保留原先完整前端检查，Firefox / WebKit 保留各自 E2E；旧命令与版本参数不覆盖集中配置。`CI / Lint / 前端检查`、`CI / Chromium E2E / 前端检查`、`CI / Firefox E2E / 前端检查`、`CI / WebKit E2E / 前端检查` 与 PR 规范检查均为 UI main 的必需检查，旧分支需合入新的薄入口才能提供新检查名称。
+`UI` 的前端入口直接调用四次 `frontend-check.yml`，分别传入 `lint`、`chromium`、`firefox`、`webkit` 配置；`frontend-check.yml` 从集中配置读取细则。分别提供 Lint（静态检查、i18n、单测、构建）和三个引擎的 E2E；Node 24、pnpm 12.2.1、路径过滤和执行命令均由集中配置管理。`Frontend / Lint`、`Frontend / E2E (Chromium)`、`Frontend / E2E (Firefox)`、`Frontend / E2E (WebKit)` 与 `PR / Commit & Workflow` 均为 UI main 的必需检查。
 
 调用仓库保留 GitHub 所需的事件触发入口及共享工作流引用；仓库差异、集成测试环境变量、race 检测和迁移回滚验证均在集中配置中保留。检查命令、工具版本和路径过滤以集中配置为准，调用入口的旧 `with` 参数不会覆盖集中配置；多配置调用方使用 `check-profile` 选择配置。升级版本应先通过真实检查再更新集中配置，不通过批量迁移顺带升级版本。
 
