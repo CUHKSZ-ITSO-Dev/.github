@@ -71,13 +71,6 @@
       "check": "常规 Python uv 检查"
     }
   },
-  ".github/workflows/frontend-benchmark.yml": {
-    "name": "前端浏览器基准",
-    "jobs": {
-      "benchmark": "${{ matrix.browser }} / ${{ matrix.workers }} workers",
-      "compare": "用例覆盖与耗时对比"
-    }
-  },
   ".github/workflows/ghcr-cleanup-container-versions.yml": {
     "name": "常规 GHCR 容器版本清理",
     "jobs": {
