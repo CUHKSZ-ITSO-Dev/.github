@@ -137,10 +137,9 @@ jobs:
           echo "matrix=$(jq -c '{include: [.include[] | {index}]}' <<< "$MATRIX")" >> "$GITHUB_OUTPUT"
 
   shard:
-    name: ${{ inputs.display-name }} Shard
+    name: ${{ inputs.display-name }} Shard ${{ matrix.index }}
     needs: plan
-    if: needs.plan.outputs.run == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ needs.plan.outputs.run == 'true' && 'ubuntu-latest' || 'ubuntu-slim' }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -152,6 +151,7 @@ jobs:
     steps:
       - name: 读取分片参数
         id: params
+        if: needs.plan.outputs.run == 'true'
         env:
           MATRIX: ${{ needs.plan.outputs.matrix }}
           INDEX: ${{ matrix.index }}
@@ -163,6 +163,7 @@ jobs:
 
       - name: 读取统一 CI 配置
         id: policy
+        if: needs.plan.outputs.run == 'true'
         uses: CUHKSZ-ITSO-Dev/.github/actions/ci-policy@main
         with:
           kind: frontend-check
@@ -170,22 +171,24 @@ jobs:
           legacy-inputs: ${{ toJSON(inputs) }}
 
       - name: 开始资源采样
+        if: needs.plan.outputs.run == 'true'
         uses: CUHKSZ-ITSO-Dev/.github/actions/ci-resources@main
         with:
           phase: start
 
       - uses: actions/checkout@v7.0.1
+        if: needs.plan.outputs.run == 'true'
         with:
           persist-credentials: false
 
       - name: 安装 pnpm
-        if: needs.plan.outputs.dependencies-required != 'false' && steps.policy.outputs.package-manager == 'pnpm'
+        if: needs.plan.outputs.run == 'true' && needs.plan.outputs.dependencies-required != 'false' && steps.policy.outputs.package-manager == 'pnpm'
         uses: pnpm/action-setup@v6.1.1
         with:
           version: ${{ steps.policy.outputs.pnpm-version }}
 
       - name: 安装 Node.js
-        if: needs.plan.outputs.dependencies-required != 'false'
+        if: needs.plan.outputs.run == 'true' && needs.plan.outputs.dependencies-required != 'false'
         uses: actions/setup-node@v7.2.0
         with:
           node-version: ${{ steps.policy.outputs.node-version }}
@@ -193,17 +196,17 @@ jobs:
           cache-dependency-path: ${{ steps.policy.outputs.cache-dependency-path }}
 
       - name: 安装依赖
-        if: needs.plan.outputs.dependencies-required != 'false'
+        if: needs.plan.outputs.run == 'true' && needs.plan.outputs.dependencies-required != 'false'
         working-directory: ${{ steps.policy.outputs.working-directory }}
         run: ${{ steps.policy.outputs.install-command }}
 
       - name: 安装 Playwright 浏览器
-        if: needs.plan.outputs.browser-required != 'false' && steps.policy.outputs.playwright-browsers != '' && steps.policy.outputs.playwright-image == ''
+        if: needs.plan.outputs.run == 'true' && needs.plan.outputs.browser-required != 'false' && steps.policy.outputs.playwright-browsers != '' && steps.policy.outputs.playwright-image == ''
         working-directory: ${{ steps.policy.outputs.working-directory }}
         run: pnpm exec playwright install --with-deps ${{ steps.policy.outputs.playwright-browsers }}
 
       - name: 在预装浏览器环境执行完整检查
-        if: steps.policy.outputs.playwright-image != ''
+        if: needs.plan.outputs.run == 'true' && steps.policy.outputs.playwright-image != ''
         uses: CUHKSZ-ITSO-Dev/.github/actions/frontend-runtime@main
         with:
           image: ${{ steps.policy.outputs.playwright-image }}
@@ -211,12 +214,12 @@ jobs:
           command: ${{ steps.params.outputs.command || needs.plan.outputs.command }}${{ needs.plan.outputs.shard-count != '1' && format(' --shard={0}/{1}', matrix.index, needs.plan.outputs.shard-count) || '' }}
 
       - name: 执行前端检查
-        if: steps.policy.outputs.playwright-image == ''
+        if: needs.plan.outputs.run == 'true' && steps.policy.outputs.playwright-image == ''
         working-directory: ${{ steps.policy.outputs.working-directory }}
         run: ${{ steps.params.outputs.command || needs.plan.outputs.command }}${{ needs.plan.outputs.shard-count != '1' && format(' --shard={0}/{1}', matrix.index, needs.plan.outputs.shard-count) || '' }}
 
       - name: 校验分片执行覆盖
-        if: success() && steps.policy.outputs.playwright-image != ''
+        if: success() && needs.plan.outputs.run == 'true' && steps.policy.outputs.playwright-image != ''
         shell: bash
         env:
           WORKING_DIRECTORY: ${{ steps.policy.outputs.working-directory }}
@@ -261,7 +264,7 @@ jobs:
           retention-days: 7
 
       - name: 输出资源采样
-        if: always()
+        if: always() && needs.plan.outputs.run == 'true'
         uses: CUHKSZ-ITSO-Dev/.github/actions/ci-resources@main
         with:
           phase: finish

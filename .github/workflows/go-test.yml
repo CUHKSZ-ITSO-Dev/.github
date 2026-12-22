@@ -175,10 +175,9 @@ jobs:
           echo "matrix=$(jq -c '{include: [.include[] | {index}]}' <<< "$MATRIX")" >> "$GITHUB_OUTPUT"
 
   shard:
-    name: ${{ inputs.display-name }} Shard
+    name: ${{ inputs.display-name }} Shard ${{ matrix.index }}
     needs: plan
-    if: needs.plan.outputs.run == 'true'
-    runs-on: ${{ inputs.runner }}
+    runs-on: ${{ needs.plan.outputs.run == 'true' && inputs.runner || 'ubuntu-slim' }}
     timeout-minutes: 110
     outputs:
       detail: ${{ steps.report.outputs.detail }}
@@ -191,6 +190,7 @@ jobs:
     steps:
       - name: 读取分片参数
         id: params
+        if: needs.plan.outputs.run == 'true'
         env:
           MATRIX: ${{ needs.plan.outputs.matrix }}
           INDEX: ${{ matrix.index }}
@@ -204,6 +204,7 @@ jobs:
 
       - name: 读取统一 CI 配置
         id: policy
+        if: needs.plan.outputs.run == 'true'
         uses: CUHKSZ-ITSO-Dev/.github/actions/ci-policy@main
         with:
           kind: go-test
@@ -211,11 +212,13 @@ jobs:
           legacy-inputs: ${{ toJSON(inputs) }}
 
       - name: 开始资源采样
+        if: needs.plan.outputs.run == 'true'
         uses: CUHKSZ-ITSO-Dev/.github/actions/ci-resources@main
         with:
           phase: start
 
       - name: 在 GitHub runner 执行 Go Test
+        if: needs.plan.outputs.run == 'true'
         uses: CUHKSZ-ITSO-Dev/.github/actions/go-test-hosted@main
         with:
           policy-json: ${{ toJSON(steps.policy.outputs) }}
@@ -225,7 +228,7 @@ jobs:
 
       - name: 报告分片结果
         id: report
-        if: failure()
+        if: failure() && needs.plan.outputs.run == 'true'
         env:
           RUNNER_TEMP_PATH: ${{ runner.temp }}
         shell: bash
@@ -248,7 +251,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: 输出资源采样
-        if: always()
+        if: always() && needs.plan.outputs.run == 'true'
         uses: CUHKSZ-ITSO-Dev/.github/actions/ci-resources@main
         with:
           phase: finish
