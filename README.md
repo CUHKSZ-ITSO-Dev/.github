@@ -53,7 +53,7 @@
 
 ## 规则集同步
 
-`actions/ci-policy/rulesets.json` 是活动仓库 main 分支规则集的唯一配置来源。修改配置、同步脚本或 workflow 后，`.github` 的 `同步仓库规则集` 工作流会自动更新所有登记仓库的规则集；也可手动触发。规则集名称统一为 `Main Protected`，required check 名称、审核设置和合并方式集中维护，不在各业务仓库单独修改。
+`actions/ci-policy/rulesets.json` 是活动仓库 main 分支规则集的唯一配置来源。修改配置、同步脚本或 workflow 后，`.github` 的 `同步仓库规则集` 工作流会自动更新所有登记仓库的规则集；也可手动触发。规则集名称统一为 `主分支保护`，required check 名称、审核设置、bypass actors 和合并方式集中维护，不在各业务仓库单独修改。
 
 ## 普通 PR 的迁移文件门禁
 
