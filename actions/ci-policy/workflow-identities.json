@@ -11,12 +11,6 @@
       "policy": "CI 配置检查"
     }
   },
-  ".github/workflows/sync-rulesets.yml": {
-    "name": "同步仓库规则集",
-    "jobs": {
-      "sync": "同步仓库规则集"
-    }
-  },
   ".github/workflows/go-test-real-redis.yml": {
     "name": "Go Test（真实 Redis）",
     "jobs": {
