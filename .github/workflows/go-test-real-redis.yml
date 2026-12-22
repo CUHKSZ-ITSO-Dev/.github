@@ -24,13 +24,27 @@ permissions:
   contents: read
 
 jobs:
+  identity:
+    name: 并发组标识
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    outputs:
+      key: ${{ steps.fingerprint.outputs.key }}
+    steps:
+      - name: 计算调用指纹
+        id: fingerprint
+        uses: CUHKSZ-ITSO-Dev/.github/actions/concurrency-key@main
+        with:
+          payload: ${{ toJSON(inputs) }}
+
   real-redis:
     name: Go Test（真实 Redis）
+    needs: identity
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 20
     concurrency:
-      group: shared-go-test-real-redis-${{ github.repository }}-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+      group: shared-go-test-real-redis-${{ github.repository }}-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ needs.identity.outputs.key }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     services:
       redis:
