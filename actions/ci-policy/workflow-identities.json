@@ -47,7 +47,7 @@
     "name": "Go",
     "jobs": {
       "plan": "${{ inputs.display-name }} Plan",
-      "shard": "${{ inputs.display-name }} Shard ${{ matrix.index }}",
+      "shard": "${{ inputs.display-name }} Shard",
       "test": "${{ inputs.display-name }}"
     }
   },
@@ -80,7 +80,7 @@
     "name": "Frontend",
     "jobs": {
       "plan": "${{ inputs.display-name }} Plan",
-      "shard": "${{ inputs.display-name }} Shard ${{ matrix.index }}",
+      "shard": "${{ inputs.display-name }} Shard",
       "frontend": "${{ inputs.display-name }}"
     }
   },

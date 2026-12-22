@@ -79,7 +79,7 @@ class WorkflowContractTest(unittest.TestCase):
         source = (ROOT / '.github/workflows/frontend-check.yml').read_text()
         # 分片并发组缺少 matrix.index 时并行分片会互相取消。
         self.assertIn('-shard-${{ matrix.index }}', source)
-        self.assertIn('matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}', source)
+        self.assertIn('matrix: ${{ fromJSON(needs.plan.outputs.index-matrix) }}', source)
         # 分片序号只能通过集中命令尾部的 --shard 注入，且只在多片时追加。
         self.assertIn("--shard={0}/{1}", source)
         self.assertIn("needs.plan.outputs.shard-count != '1'", source)
@@ -87,7 +87,7 @@ class WorkflowContractTest(unittest.TestCase):
         native = source.split('      - name: 执行前端检查\n', 1)[1].split('      - name: ', 1)[0]
         container = source.split('      - name: 在预装浏览器环境执行完整检查\n', 1)[1].split('      - name: ', 1)[0]
         for step in [native, container]:
-            self.assertIn('matrix.command || needs.plan.outputs.command', step)
+            self.assertIn('steps.params.outputs.command || needs.plan.outputs.command', step)
         # 空执行防护在两条执行路径之后、制品上传之前。
         coverage_at = source.index('      - name: 校验分片执行覆盖')
         self.assertGreater(coverage_at, source.index('      - name: 执行前端检查'))

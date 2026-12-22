@@ -124,6 +124,7 @@ jobs:
     outputs:
       run: ${{ steps.plan.outputs.run }}
       matrix: ${{ steps.shards.outputs.matrix || '{"include":[{"index":1,"packages":"./..."}]}' }}
+      index-matrix: ${{ steps.index-matrix.outputs.matrix || '{"include":[{"index":1}]}' }}
       key: ${{ steps.fingerprint.outputs.key }}
     steps:
       - name: 计算调用指纹
@@ -163,8 +164,18 @@ jobs:
           reliable: ${{ steps.plan.outputs.reliable }}
           files-json: ${{ steps.plan.outputs.files }}
 
+      - name: 生成分片索引矩阵
+        id: index-matrix
+        if: steps.plan.outputs.run == 'true'
+        env:
+          MATRIX: ${{ steps.shards.outputs.matrix }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "matrix=$(jq -c '{include: [.include[] | {index}]}' <<< "$MATRIX")" >> "$GITHUB_OUTPUT"
+
   shard:
-    name: ${{ inputs.display-name }} Shard ${{ matrix.index }}
+    name: ${{ inputs.display-name }} Shard
     needs: plan
     if: needs.plan.outputs.run == 'true'
     runs-on: ${{ inputs.runner }}
@@ -173,11 +184,24 @@ jobs:
       detail: ${{ steps.report.outputs.detail }}
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+      matrix: ${{ fromJSON(needs.plan.outputs.index-matrix) }}
     concurrency:
       group: shared-go-test-${{ github.repository }}-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.working-directory || '.' }}-shard-${{ matrix.index }}-${{ needs.plan.outputs.key }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     steps:
+      - name: 读取分片参数
+        id: params
+        env:
+          MATRIX: ${{ needs.plan.outputs.matrix }}
+          INDEX: ${{ matrix.index }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          entry="$(jq -c --argjson i "$INDEX" '.include[] | select(.index == $i)' <<< "$MATRIX")"
+          echo "packages=$(jq -r '.packages // ""' <<< "$entry")" >> "$GITHUB_OUTPUT"
+          echo "groups=$(jq -r '.groups // ""' <<< "$entry")" >> "$GITHUB_OUTPUT"
+          echo "label=$(jq -r '.label // ""' <<< "$entry")" >> "$GITHUB_OUTPUT"
+
       - name: 读取统一 CI 配置
         id: policy
         uses: CUHKSZ-ITSO-Dev/.github/actions/ci-policy@main
@@ -195,8 +219,8 @@ jobs:
         uses: CUHKSZ-ITSO-Dev/.github/actions/go-test-hosted@main
         with:
           policy-json: ${{ toJSON(steps.policy.outputs) }}
-          test-packages: ${{ matrix.packages }}
-          parallel-groups: ${{ matrix.groups }}
+          test-packages: ${{ steps.params.outputs.packages }}
+          parallel-groups: ${{ steps.params.outputs.groups }}
           cache-suffix: -shard-${{ matrix.index }}
 
       - name: 报告分片结果
@@ -214,7 +238,7 @@ jobs:
             reason="失败用例/包：$(cat "$RUNNER_TEMP_PATH/go-test-failure-summary")"
           fi
           [ -z "$reason" ] && reason='失败详情见上方测试输出'
-          shard="${{ matrix.label || format('分片 {0}', matrix.index) }}"
+          shard="${{ steps.params.outputs.label || format('Shard {0}', matrix.index) }}"
           echo "::error::Go Test $shard 失败：$reason"
           echo "detail=Go Test $shard 失败：$reason" >> "$GITHUB_OUTPUT"
           {
