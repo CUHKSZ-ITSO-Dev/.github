@@ -37,7 +37,7 @@ jobs:
           persist-credentials: false
 
       - name: 校验权限消费清单
-        uses: CUHKSZ-ITSO-Dev/.github/actions/permission-manifest@main
+        uses: CUHKSZ-ITSO-Dev/.github/actions/permission-manifest@58a9a63baa965830fbabdaf8ca24c280e523fa62
         with:
           repo: ${{ inputs.repo }}
           service: ${{ inputs.service }}
