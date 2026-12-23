@@ -1,0 +1,8 @@
+{
+  "cuhksz-itso-dev/chat": {"repo": "Chat", "service": "chat"},
+  "cuhksz-itso-dev/ui": {"repo": "UI", "service": "ui"},
+  "cuhksz-itso-dev/uniauth": {"repo": "UniAuth", "service": "uniauth-gf"},
+  "cuhksz-itso-dev/open-platform": {"repo": "open-platform", "service": "open-platform"},
+  "cuhksz-itso-dev/gateway": {"repo": "Gateway", "service": "gateway", "services-file": "permission-consumers.services"},
+  "cuhksz-itso-dev/doubao-speech-service": {"repo": "Doubao-Speech-Service", "service": "doubao-speech-service"}
+}

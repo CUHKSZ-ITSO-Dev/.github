@@ -39,6 +39,8 @@ jobs:
           python3 -m unittest discover -s actions/go-test-plan
           python3 -m unittest discover -s actions/go-disk-space
           python3 -m unittest discover -s actions/release-manifest
+          python3 -m unittest discover -s actions/permission-manifest
+          python3 -m unittest discover -s actions/check-workflows
       - name: 准备提交信息与工作流列表
         run: |
           python3 <<'PY'

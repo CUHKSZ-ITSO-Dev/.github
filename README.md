@@ -49,6 +49,38 @@
 
 调用仓库只保留触发入口、共享工作流引用和多配置必需的 `check-profile` 等少量参数；公共检查逻辑、工具版本、检查命令和集中配置集中在这里维护。发布、部署、制品构建的通用机械步骤可以复用本仓库工作流；具体部署仓库、环境路径、集群字段、对象存储端点、Secret 名称映射和内部架构说明仍由各调用仓库自行维护。
 
+## 权限消费清单
+
+`schemaVersion` 为 1 的 `permission-consumers.json` 由共享 `pr-check.yml` 调用
+`actions/permission-manifest` 按源码生成并校验；手工改清单会在 PR 检查失败。清单只记录
+权限点键、匹配方式、仓库/服务标识与证据位置，不参与判权。
+
+- 消费仓库不再新增独立权限清单工作流；共享 `pr-check.yml` 按 `actions/permission-manifest/repositories.json`
+  中的集中登记自动匹配仓库与服务。`Chat`、`UI`、`UniAuth`、`open-platform`、`Doubao-Speech-Service`、`Gateway`
+  各自只维护根目录清单，不维护 CI 逻辑。
+- 业务仓库工作流只允许作为共享 `CUHKSZ-ITSO-Dev/.github/.github/workflows/` 的薄封装；`check-workflows`
+  拒绝对新增工作流直接写 `steps`/`run`/`shell` 或引用外部动作。存量内联工作流登记在
+  `actions/check-workflows/legacy-inline-workflows.json`，迁移后逐项删除。
+- 源码中的能力常量、权限调用点、`FEATURE_IDS` 与 UniAuth 权限目录是自动提取来源；常量经跨文件解析，
+  注释、测试目录与生成的文件目录不进入证据。
+- `Gateway` 的代理服务名来自运行配置，源码只能确定固定入口；`proxy_host_map` 中的服务名维护在
+  Gateway 的 `permission-consumers.services`，工作流通过 `services-file` 传入并校验。新增、删除代理服务时
+  同一次变更更新该文件。
+- UniAuth 的嵌入快照 `uniauth-gf/internal/permissionconsumer/data/consumers.json` 由各仓库清单汇总：
+
+```bash
+python3 actions/permission-manifest/aggregate.py \
+  --manifest ../Chat/permission-consumers.json \
+  --manifest ../UI/permission-consumers.json \
+  --manifest ../Gateway/permission-consumers.json \
+  --manifest ../Doubao-Speech-Service/permission-consumers.json \
+  --manifest ../open-platform/permission-consumers.json \
+  --manifest ../UniAuth/permission-consumers.json \
+  --output ../UniAuth/uniauth-gf/internal/permissionconsumer/data/consumers.json
+```
+
+汇总脚本按仓库/服务/匹配方式稳定排序并拒绝重复条目；修改任一消费方清单后同步更新嵌入快照。
+
 ## 普通 PR 的迁移文件门禁
 
 `actions/check-migration-files` 从共享仓库的 `actions/ci-policy/policy.json` 读取
