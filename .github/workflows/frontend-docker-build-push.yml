@@ -15,6 +15,10 @@ on:
       version-tag:
         required: true
         type: string
+      semver-tags:
+        required: false
+        type: boolean
+        default: true
       checkout-ref:
         required: false
         type: string
@@ -248,8 +252,8 @@ jobs:
           images: ${{ inputs.image-name }}
           tags: |
             type=raw,value=${{ inputs.version-tag }}
-            type=semver,pattern=v{{major}},enable=${{ github.event_name == 'push' || github.event_name == 'release' }}
-            type=semver,pattern=v{{major}}.{{minor}},enable=${{ github.event_name == 'push' || github.event_name == 'release' }}
+            type=semver,pattern=v{{major}},enable=${{ inputs.semver-tags && (github.event_name == 'push' || github.event_name == 'release') }}
+            type=semver,pattern=v{{major}}.{{minor}},enable=${{ inputs.semver-tags && (github.event_name == 'push' || github.event_name == 'release') }}
           labels: ${{ steps.plan.outputs.labels }}
 
       - name: Build and push Docker image
