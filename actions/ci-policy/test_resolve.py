@@ -154,8 +154,8 @@ class PolicyTest(unittest.TestCase):
         for changed in ['uniauth-vite/src/pages/Dashboard/index.tsx',
                         'docs/规范/前端/README.md', 'docs/规范/manifest.json',
                         'docs/维护手册.md', 'AGENTS.md',
-                        '.github/workflows/frontend-lint.yml',
-                        '.github/workflows/frontend-build.yml',
+                        '.github/workflows/ci.yml',
+                        '.github/workflows/ci.yml',
                         '.github/frontend-check-contract.json',
                         'scripts/check_frontend_ci_policy.py',
                         'scripts/test_frontend_ci_policy.py']:
@@ -290,7 +290,7 @@ class PolicyTest(unittest.TestCase):
             self.assertIn('PARCEL_WORKERS=0 npm run build', result['check-command'])
         lint = resolve('CUHKSZ-ITSO-Dev/Gateway', 'golangci-lint',
                        {'changed-paths': 'never/**', 'golangci-version': 'v1'}, self.policy)
-        self.assertIn('.github/workflows/lint.yml', lint['changed-paths'])
+        self.assertIn('.github/workflows/ci.yml', lint['changed-paths'])
         self.assertEqual(lint['golangci-version'], 'v2.14.0')
 
     def test_modelrouter_profiles_by_invocation(self):

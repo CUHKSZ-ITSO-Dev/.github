@@ -158,7 +158,7 @@
         "node-version": "26.10.0",
         "pnpm-version": "12.8.1",
         "cache-dependency-path": "uniauth-vite/pnpm-lock.yaml",
-        "changed-paths": "uniauth-vite/**\ndocs/规范/前端/**\ndocs/规范/manifest.json\ndocs/维护手册.md\nAGENTS.md\n.github/workflows/frontend-lint.yml\n.github/workflows/frontend-build.yml\n.github/frontend-check-contract.json\nscripts/check_frontend_ci_policy.py\nscripts/test_frontend_ci_policy.py\n",
+        "changed-paths": "uniauth-vite/**\ndocs/规范/前端/**\ndocs/规范/manifest.json\ndocs/维护手册.md\nAGENTS.md\n.github/workflows/ci.yml\n.github/frontend-check-contract.json\nscripts/check_frontend_ci_policy.py\nscripts/test_frontend_ci_policy.py\n",
         "check-command": "pnpm run check\n",
         "playwright-browsers": "chromium firefox"
       },
@@ -290,14 +290,14 @@
         "sync-command": "uv sync --dev --frozen",
         "env-vars": "ENABLE_LLM=false\nOTEL_ENABLED=false\n",
         "check-command": "uv run pytest -q -m unit",
-        "changed-paths": "app/**\nparser/**\nprotos/**\ntests/**\npyproject.toml\nuv.lock\n.python-version\nconftest.py\npytest.ini\nruff.toml\n.ruff.toml\nsetup.cfg\n**/*.py\n**/*.proto\n.env\n.coveragerc\n.github/workflows/ci-tests.yml\n"
+        "changed-paths": "app/**\nparser/**\nprotos/**\ntests/**\npyproject.toml\nuv.lock\n.python-version\nconftest.py\npytest.ini\nruff.toml\n.ruff.toml\nsetup.cfg\n**/*.py\n**/*.proto\n.env\n.coveragerc\n.github/workflows/ci.yml\n"
       },
       "python-uv-redis-rabbitmq-check": {
         "python-version": "3.13",
         "sync-command": "uv sync --dev --frozen",
         "env-vars": "ENABLE_LLM=false\nOTEL_ENABLED=false\nREDIS_URL=redis://localhost:6379\nRABBITMQ_URL=amqp://guest:guest@localhost:5672/\n",
         "check-command": "uv run pytest -q -m \"integration and not slow\"",
-        "changed-paths": "app/**\nparser/**\nprotos/**\ntests/**\npyproject.toml\nuv.lock\n.python-version\nconftest.py\npytest.ini\nruff.toml\n.ruff.toml\nsetup.cfg\n**/*.py\n**/*.proto\n.env\n.coveragerc\n.github/workflows/ci-tests.yml\n"
+        "changed-paths": "app/**\nparser/**\nprotos/**\ntests/**\npyproject.toml\nuv.lock\n.python-version\nconftest.py\npytest.ini\nruff.toml\n.ruff.toml\nsetup.cfg\n**/*.py\n**/*.proto\n.env\n.coveragerc\n.github/workflows/ci.yml\n"
       }
     },
     "CUHKSZ-ITSO-Dev/WebSearch": {
@@ -311,7 +311,7 @@
     },
     "CUHKSZ-ITSO-Dev/Cluster": {
       "helm-check": {
-        "changed-paths": "*/**\nscripts/**\ninfrastructure-images/**\ninfrastructure-values/**\ninfrastructure-versions.yaml\nretention-policy.json\nrequirements-ci.txt\ndocs/infrastructure-version-governance.md\n.github/workflows/helm-check.yaml\n",
+        "changed-paths": "*/**\nscripts/**\ninfrastructure-images/**\ninfrastructure-values/**\ninfrastructure-versions.yaml\nretention-policy.json\nrequirements-ci.txt\ndocs/infrastructure-version-governance.md\n.github/workflows/ci.yml\n",
         "check-command": "for chart_file in */Chart.yaml; do\n  [ -f \"$chart_file\" ] || continue\n  chart=\"${chart_file%/Chart.yaml}\"\n  case \"$chart\" in\n    gpt-platform|gpt-delivery-pipeline) continue ;;\n  esac\n  helm lint \"$chart\"\ndone\nfor environment in dev uat prod; do\n  helm lint gpt-platform -f \"gpt-platform-env/${environment}/values.yaml\"\ndone\nfor scope in shared secret-reloader dev uat prod; do\n  helm lint gpt-delivery-pipeline -f \"gpt-delivery-pipeline/scopes/${scope}.yaml\"\ndone\npython -m unittest discover -s scripts -p 'test_*.py'\npython scripts/check_delivery_scopes.py\npython scripts/check_release_manifest.py\npython scripts/check_retention_policy.py\npython scripts/check_resource_naming.py\npython scripts/check_infrastructure_versions.py\npython scripts/check_secret_catalog.py\npython scripts/render_secret_catalog.py --check\npython -m compileall -q scripts\n"
       }
     },
@@ -323,7 +323,7 @@
       "go-test": {
         "working-directory": ".",
         "go-version-file": "go.mod",
-        "changed-paths": "**/*.go\ngo.mod\ngo.sum\ngo.work\ngo.work.sum\n**/testdata/**\nDockerfile\n.github/workflows/build.yaml\nmigrations/postgres/**\nmanifest/migrations/**\n",
+        "changed-paths": "**/*.go\ngo.mod\ngo.sum\ngo.work\ngo.work.sum\n**/testdata/**\nDockerfile\n.github/workflows/ci.yml\nmigrations/postgres/**\nmanifest/migrations/**\n",
         "database-kind": "postgres",
         "database-name": "doubao_migration_test_ci",
         "prepare-command": "echo \"DOUBAO_MIGRATION_TEST_DSN=pgsql:postgres:postgres@tcp(localhost:5432)/doubao_migration_test_ci\" >> \"$GITHUB_ENV\"\n",
@@ -333,7 +333,7 @@
     "CUHKSZ-ITSO-Dev/Gateway": {
       "golangci-lint": {
         "go-version-file": "go.mod",
-        "changed-paths": "**/*.go\ngo.mod\n**/go.mod\ngo.sum\n**/go.sum\n.golangci.yml\n**/.golangci.yml\n.golangci.yaml\n**/.golangci.yaml\n.github/workflows/lint.yml\n"
+        "changed-paths": "**/*.go\ngo.mod\n**/go.mod\ngo.sum\n**/go.sum\n.golangci.yml\n**/.golangci.yml\n.golangci.yaml\n**/.golangci.yaml\n.github/workflows/ci.yml\n"
       },
       "frontend-check": {
         "profiles": {
@@ -342,7 +342,7 @@
             "node-version": "22",
             "package-manager": "npm",
             "cache-dependency-path": "resource/template/login-page/package-lock.json",
-            "changed-paths": "resource/template/login-page/**\ninternal/service/auth/login/**\n.github/workflows/loginPageBuildCheck.yaml\n",
+            "changed-paths": "resource/template/login-page/**\ninternal/service/auth/login/**\n.github/workflows/ci.yml\n",
             "install-command": "npm ci",
             "check-command": "PARCEL_WORKERS=0 npm run build && git diff --exit-code -- ../../../internal/service/auth/login && git status --porcelain -- ../../../internal/service/auth/login | (! grep .)"
           },
@@ -351,7 +351,7 @@
             "node-version": "22",
             "package-manager": "npm",
             "cache-dependency-path": "resource/template/login-legacy/package-lock.json",
-            "changed-paths": "resource/template/login-legacy/**\ninternal/service/auth/login-legacy/**\n.github/workflows/loginPageBuildCheck.yaml\n",
+            "changed-paths": "resource/template/login-legacy/**\ninternal/service/auth/login-legacy/**\n.github/workflows/ci.yml\n",
             "install-command": "npm ci",
             "check-command": "PARCEL_WORKERS=0 npm run build && git diff --exit-code -- ../../../internal/service/auth/login-legacy && git status --porcelain -- ../../../internal/service/auth/login-legacy | (! grep .)"
           }
@@ -406,14 +406,14 @@
         "cache-dependency-path": "dashboard/frontend/package-lock.json",
         "install-command": "npm ci --no-audit --no-fund",
         "check-command": "npm run lint\nnpm run build\n",
-        "changed-paths": "dashboard/frontend/**\n.github/workflows/frontend-check.yml\n"
+        "changed-paths": "dashboard/frontend/**\n.github/workflows/ci.yml\n"
       },
       "python-uv-check": {
         "python-version": "3.12",
         "working-directory": "src/vllm-sr",
         "sync-command": "uv sync --frozen --extra dev",
         "check-command": "uv run pytest -q\n",
-        "changed-paths": "src/vllm-sr/**\nsrc/semantic-router/**\nconfig/**\ndeploy/helm/**\ndashboard/**\nMakefile\ntools/**\n.github/workflows/python-check.yml\n",
+        "changed-paths": "src/vllm-sr/**\nsrc/semantic-router/**\nconfig/**\ndeploy/helm/**\ndashboard/**\nMakefile\ntools/**\n.github/workflows/ci.yml\n",
         "ignored-paths": "**/*.md\n**/__pycache__/**\n"
       }
     },
@@ -424,18 +424,18 @@
             "python-version": "3.14",
             "sync-command": "uv venv --python 3.14+freethreaded\nuv pip install -e \".[dev]\"\n",
             "check-command": ".venv/bin/ruff check .\n.venv/bin/ruff format --check .\n.venv/bin/ty check src/\n# kustomize 不允许引用 kustomization 目录之外的文件，tika 配置每个 overlay\n# 只能各复制一份。漂移会让「本地跑通的配置」和「集群里跑的配置」悄悄不一致。\n# 遍历而不是逐条列举：新加 overlay 时忘了在这里补一行，就等于新 overlay 不设防。\nfor copy in manifest/deploy/kustomize/overlays/*/tika-config.json; do\n  echo \"比对 $copy\"\n  diff -u deploy/tika/tika-config.json \"$copy\"\ndone\n",
-            "changed-paths": "**/*.py\npyproject.toml\ndeploy/tika/**\nmanifest/**\n.github/workflows/lint.yml\n"
+            "changed-paths": "**/*.py\npyproject.toml\ndeploy/tika/**\nmanifest/**\n.github/workflows/ci.yml\n"
           },
           "test-freethreaded": {
             "python-version": "3.14",
             "check-command": ".venv/bin/python -m pytest -q\n",
-            "changed-paths": "**/*.py\npyproject.toml\n.github/workflows/test.yml\n",
+            "changed-paths": "**/*.py\npyproject.toml\n.github/workflows/ci.yml\n",
             "sync-command": "uv venv --python 3.14+freethreaded\nuv pip install -e \".[dev]\"\n"
           },
           "test-default": {
             "python-version": "3.14",
             "check-command": ".venv/bin/python -m pytest -q\n",
-            "changed-paths": "**/*.py\npyproject.toml\n.github/workflows/test.yml\n",
+            "changed-paths": "**/*.py\npyproject.toml\n.github/workflows/ci.yml\n",
             "sync-command": "uv venv --python 3.14\nuv pip install -e \".[dev]\"\n"
           }
         }

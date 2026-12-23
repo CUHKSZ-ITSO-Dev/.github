@@ -1,0 +1,183 @@
+name: 发布 UniAuth Release
+
+on:
+  workflow_call:
+    inputs:
+      release_tag:
+        description: "Release 标签"
+        required: true
+        type: string
+
+jobs:
+  prepare:
+    name: 解析 Release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      commit: ${{ steps.commit.outputs.commit }}
+    steps:
+      - name: 校验 Release 并解析标签
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          [ -n "$TAG" ] || { echo "::error::缺少 release tag"; exit 1; }
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$'; then
+            echo "::error::Release 标签格式无效：$TAG"
+            exit 1
+          fi
+          info="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,body,assets)"
+          body="$(printf '%s' "$info" | jq -r '.body // ""')"
+          if [ -z "$body" ]; then
+            echo "::error::Release notes 不能为空，请使用 GitHub 自动生成发布说明"
+            exit 1
+          fi
+          assets="$(printf '%s' "$info" | jq -r '.assets[]?.name')"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && printf '%s\n' "$assets" | grep -qx 'release-manifest.json'; then
+            echo "::error::Release $TAG 已存在 release-manifest.json，拒绝异常补构建覆盖已发布清单"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: 读取源码提交
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: refs/tags/${{ steps.tag.outputs.tag }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: 解析提交 SHA
+        id: commit
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  backend:
+    name: 构建后端镜像
+    needs: prepare
+    permissions:
+      contents: read
+      packages: write
+    uses: CUHKSZ-ITSO-Dev/.github/.github/workflows/docker-build-push.yml@main
+    with:
+      image-name: ghcr.io/cuhksz-itso-dev/uniauth-gf
+      version-tag: ${{ needs.prepare.outputs.tag }}
+      semver-tags: false
+      context: uniauth-gf
+      dockerfile: uniauth-gf/manifest/deploy/kubernetes/Dockerfile
+      build-args: VERSION=${{ needs.prepare.outputs.tag }}
+      image-title: UniAuth GoFrame
+      image-description: UniAuth Automated System (GoFrame, {{sha}}).
+      platforms: linux/amd64
+      provenance: false
+      checkout-ref: ${{ needs.prepare.outputs.commit }}
+
+  admin:
+    name: 构建前端镜像
+    needs: prepare
+    permissions:
+      contents: read
+      packages: write
+    uses: CUHKSZ-ITSO-Dev/.github/.github/workflows/frontend-docker-build-push.yml@main
+    with:
+      image-name: ghcr.io/cuhksz-itso-dev/uniauth-admin
+      version-tag: ${{ needs.prepare.outputs.tag }}
+      semver-tags: false
+      working-directory: uniauth-vite
+      node-version: "20"
+      pnpm-version: "10"
+      cache-dependency-path: uniauth-vite/pnpm-lock.yaml
+      context: uniauth-vite
+      dockerfile: uniauth-vite/deploy/dockerfile
+      image-title: UniAuth Admin Panel
+      image-description: UniAuth Automated System, Admin Panel (React, {{sha}}).
+      platforms: linux/amd64
+      provenance: false
+      version-page-enabled: false
+      version-page-version: ${{ needs.prepare.outputs.tag }}
+      version-page-sha: ${{ needs.prepare.outputs.commit }}
+      version-page-source-url: ""
+      version-page-source-label: ""
+      checkout-ref: ${{ needs.prepare.outputs.commit }}
+
+  ittools:
+    name: 构建同步任务镜像
+    needs: prepare
+    permissions:
+      contents: read
+      packages: write
+    uses: CUHKSZ-ITSO-Dev/.github/.github/workflows/docker-build-push.yml@main
+    with:
+      image-name: ghcr.io/cuhksz-itso-dev/ittools-sync
+      version-tag: ${{ needs.prepare.outputs.tag }}
+      semver-tags: false
+      context: ittools_sync
+      dockerfile: ittools_sync/Dockerfile
+      image-title: UniAuth ITTools Sync
+      image-description: UniAuth Automated System, ITTools directory sync job (Go, {{sha}}).
+      platforms: linux/amd64
+      provenance: false
+      checkout-ref: ${{ needs.prepare.outputs.commit }}
+
+  manifest:
+    name: 生成并上传发布清单
+    needs: [prepare, backend, admin, ittools]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: 检出 Release 源码
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: 组装镜像清单
+        id: images
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+          GF_DIGEST: ${{ needs.backend.outputs.digest }}
+          ADMIN_DIGEST: ${{ needs.admin.outputs.digest }}
+          ITOOLS_DIGEST: ${{ needs.ittools.outputs.digest }}
+        run: |
+          set -euo pipefail
+          for digest in "$GF_DIGEST" "$ADMIN_DIGEST" "$ITOOLS_DIGEST"; do
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || {
+              echo "::error::构建未返回合法 digest: $digest"
+              exit 1
+            }
+          done
+          jq -cn \
+            --arg tag "$TAG" \
+            --arg gf "$GF_DIGEST" \
+            --arg admin "$ADMIN_DIGEST" \
+            --arg ittools "$ITOOLS_DIGEST" \
+            '{
+              "uniauth-gf": {"repository": "ghcr.io/cuhksz-itso-dev/uniauth-gf", "tag": $tag, "digest": $gf},
+              "uniauth-admin": {"repository": "ghcr.io/cuhksz-itso-dev/uniauth-admin", "tag": $tag, "digest": $admin},
+              "ittools-sync": {"repository": "ghcr.io/cuhksz-itso-dev/ittools-sync", "tag": $tag, "digest": $ittools}
+            }' > "$RUNNER_TEMP/images.json"
+          echo "json=$(jq -c . "$RUNNER_TEMP/images.json")" >> "$GITHUB_OUTPUT"
+
+      - name: 生成发布清单
+        uses: CUHKSZ-ITSO-Dev/.github/actions/release-manifest@main
+        with:
+          service: uniauth
+          version: ${{ needs.prepare.outputs.tag }}
+          commit: ${{ needs.prepare.outputs.commit }}
+          images-json: ${{ steps.images.outputs.json }}
+          migration-directory: uniauth-gf/manifest/sql/postgres
+          output: release-manifest.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: 上传发布清单
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: gh release upload "$TAG" release-manifest.json --repo "$GITHUB_REPOSITORY" --clobber

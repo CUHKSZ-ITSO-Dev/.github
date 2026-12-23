@@ -1,0 +1,247 @@
+name: 发布 values 校验
+
+on:
+  workflow_call:
+    inputs:
+      service:
+        description: "delivery-services.json 中的服务"
+        required: true
+        type: string
+      release_tag:
+        description: "GitHub Release 的 SemVer tag"
+        required: true
+        type: string
+      environment:
+        description: "目标环境"
+        required: true
+        type: string
+      uat_pr:
+        description: "prod 必填：已合并且带 uat-accepted 的 UAT PR 编号"
+        required: false
+        type: string
+        default: ""
+    secrets:
+      RELEASE_MANIFEST_TOKEN:
+        required: true
+
+jobs:
+  prepare-uat:
+    name: 校验并创建 UAT 发布 PR
+    if: inputs.environment == 'uat'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    env:
+      RELEASE_MANIFEST_TOKEN: ${{ secrets.RELEASE_MANIFEST_TOKEN }}
+      GITHUB_TOKEN: ${{ github.token }}
+      SERVICE: ${{ inputs.service }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      ENVIRONMENT: ${{ inputs.environment }}
+      UAT_PR: ${{ inputs.uat_pr }}
+    steps:
+      - name: 校验发布 token 归属
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_MANIFEST_TOKEN }}
+        run: |
+          set -euo pipefail
+          actor="$(gh api /user --jq .login)"
+          if [ "${actor}" != "CUHKSZ-ITSO-Dev" ]; then
+            echo "::error::RELEASE_MANIFEST_TOKEN 必须归属仓库主 CUHKSZ-ITSO-Dev，当前为 ${actor}"
+            exit 1
+          fi
+
+      - name: 检出 Cluster main
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: 安装 Python 依赖
+        run: python3 -m pip install --user -q -r requirements-ci.txt
+
+      - name: 校验 manifest 并生成 values 与 PR 正文
+        run: |
+          set -euo pipefail
+          python3 scripts/release_values_pr.py \
+            --service "$SERVICE" \
+            --release-tag "$RELEASE_TAG" \
+            --environment "$ENVIRONMENT" \
+            --uat-pr "$UAT_PR" \
+            --body-out release-pr-body.md
+          if git diff --quiet -- "gpt-platform-env/${ENVIRONMENT}/values.yaml"; then
+            echo "::error::values 没有变化，拒绝创建空发布 PR"
+            exit 1
+          fi
+
+      - name: 创建已签名 values PR
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_MANIFEST_TOKEN }}
+        run: |
+          set -euo pipefail
+          branch="release/${SERVICE}/${ENVIRONMENT}/${RELEASE_TAG}"
+          file="gpt-platform-env/${ENVIRONMENT}/values.yaml"
+          base_sha="$(git rev-parse HEAD)"
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${branch}" >/dev/null 2>&1; then
+            echo "::error::发布分支已存在: ${branch}"
+            exit 1
+          fi
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" \
+            -f "ref=refs/heads/${branch}" \
+            -f "sha=${base_sha}" >/dev/null
+          contents="$(base64 -w0 "${file}")"
+          headline="release(${SERVICE}): ${ENVIRONMENT} ${RELEASE_TAG}"
+          input="$(jq -n \
+            --arg repo "${GITHUB_REPOSITORY}" \
+            --arg branch "${branch}" \
+            --arg head "${base_sha}" \
+            --arg headline "${headline}" \
+            --arg path "${file}" \
+            --arg contents "${contents}" \
+            '{branch:{repositoryNameWithOwner:$repo,branchName:$branch},expectedHeadOid:$head,message:{headline:$headline},fileChanges:{additions:[{path:$path,contents:$contents}],deletions:[]}}')"
+          payload="$(jq -n \
+            --arg query 'mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid url } } }' \
+            --argjson input "${input}" \
+            '{query:$query, variables:{input:$input}}')"
+          result="$(printf '%s' "${payload}" | gh api graphql --input -)"
+          commit_oid="$(printf '%s' "${result}" | jq -r '.data.createCommitOnBranch.commit.oid // empty')"
+          if [ -z "${commit_oid}" ]; then
+            echo "::error::创建已签名提交失败"
+            printf '%s\n' "${result}" >&2
+            exit 1
+          fi
+          verified="false"
+          for _ in 1 2 3; do
+            verified="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${commit_oid}" --jq '.commit.verification.verified')"
+            [ "${verified}" = "true" ] && break
+            sleep 2
+          done
+          if [ "${verified}" != "true" ]; then
+            echo "::error::发布提交未通过 GitHub 签名验证: ${commit_oid}"
+            exit 1
+          fi
+          environment_upper="$(printf '%s' "${ENVIRONMENT}" | tr '[:lower:]' '[:upper:]')"
+          title="发布 ${environment_upper}：${SERVICE} ${RELEASE_TAG}"
+          pr_url="$(gh pr create --repo "${GITHUB_REPOSITORY}" --base main --head "${branch}" --title "${title}" --body-file release-pr-body.md)"
+          {
+            echo "## 已创建发布 PR"
+            echo
+            echo "- PR：${pr_url}"
+            echo "- 分支：\`${branch}\`"
+            echo "- 签名提交：\`${commit_oid}\`（GitHub Verified）"
+            echo
+            cat release-pr-body.md
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+  prepare-prod:
+    name: 校验并创建 prod 发布 PR
+    if: inputs.environment == 'prod'
+    environment: production
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    env:
+      RELEASE_MANIFEST_TOKEN: ${{ secrets.RELEASE_MANIFEST_TOKEN }}
+      GITHUB_TOKEN: ${{ github.token }}
+      SERVICE: ${{ inputs.service }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      ENVIRONMENT: ${{ inputs.environment }}
+      UAT_PR: ${{ inputs.uat_pr }}
+    steps:
+      - name: 校验发布 token 归属
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_MANIFEST_TOKEN }}
+        run: |
+          set -euo pipefail
+          actor="$(gh api /user --jq .login)"
+          if [ "${actor}" != "CUHKSZ-ITSO-Dev" ]; then
+            echo "::error::RELEASE_MANIFEST_TOKEN 必须归属仓库主 CUHKSZ-ITSO-Dev，当前为 ${actor}"
+            exit 1
+          fi
+
+      - name: 检出 Cluster main
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: 安装 Python 依赖
+        run: python3 -m pip install --user -q -r requirements-ci.txt
+
+      - name: 校验 manifest、UAT 门禁并生成 values 与 PR 正文
+        run: |
+          set -euo pipefail
+          python3 scripts/release_values_pr.py \
+            --service "$SERVICE" \
+            --release-tag "$RELEASE_TAG" \
+            --environment "$ENVIRONMENT" \
+            --uat-pr "$UAT_PR" \
+            --body-out release-pr-body.md
+          if git diff --quiet -- "gpt-platform-env/${ENVIRONMENT}/values.yaml"; then
+            echo "::error::values 没有变化，拒绝创建空发布 PR"
+            exit 1
+          fi
+
+      - name: 创建已签名 values PR
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_MANIFEST_TOKEN }}
+        run: |
+          set -euo pipefail
+          branch="release/${SERVICE}/${ENVIRONMENT}/${RELEASE_TAG}"
+          file="gpt-platform-env/${ENVIRONMENT}/values.yaml"
+          base_sha="$(git rev-parse HEAD)"
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${branch}" >/dev/null 2>&1; then
+            echo "::error::发布分支已存在: ${branch}"
+            exit 1
+          fi
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" \
+            -f "ref=refs/heads/${branch}" \
+            -f "sha=${base_sha}" >/dev/null
+          contents="$(base64 -w0 "${file}")"
+          headline="release(${SERVICE}): ${ENVIRONMENT} ${RELEASE_TAG}"
+          input="$(jq -n \
+            --arg repo "${GITHUB_REPOSITORY}" \
+            --arg branch "${branch}" \
+            --arg head "${base_sha}" \
+            --arg headline "${headline}" \
+            --arg path "${file}" \
+            --arg contents "${contents}" \
+            '{branch:{repositoryNameWithOwner:$repo,branchName:$branch},expectedHeadOid:$head,message:{headline:$headline},fileChanges:{additions:[{path:$path,contents:$contents}],deletions:[]}}')"
+          payload="$(jq -n \
+            --arg query 'mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid url } } }' \
+            --argjson input "${input}" \
+            '{query:$query, variables:{input:$input}}')"
+          result="$(printf '%s' "${payload}" | gh api graphql --input -)"
+          commit_oid="$(printf '%s' "${result}" | jq -r '.data.createCommitOnBranch.commit.oid // empty')"
+          if [ -z "${commit_oid}" ]; then
+            echo "::error::创建已签名提交失败"
+            printf '%s\n' "${result}" >&2
+            exit 1
+          fi
+          verified="false"
+          for _ in 1 2 3; do
+            verified="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${commit_oid}" --jq '.commit.verification.verified')"
+            [ "${verified}" = "true" ] && break
+            sleep 2
+          done
+          if [ "${verified}" != "true" ]; then
+            echo "::error::发布提交未通过 GitHub 签名验证: ${commit_oid}"
+            exit 1
+          fi
+          environment_upper="$(printf '%s' "${ENVIRONMENT}" | tr '[:lower:]' '[:upper:]')"
+          title="发布 ${environment_upper}：${SERVICE} ${RELEASE_TAG}"
+          pr_url="$(gh pr create --repo "${GITHUB_REPOSITORY}" --base main --head "${branch}" --title "${title}" --body-file release-pr-body.md)"
+          {
+            echo "## 已创建发布 PR"
+            echo
+            echo "- PR：${pr_url}"
+            echo "- 分支：\`${branch}\`"
+            echo "- 签名提交：\`${commit_oid}\`（GitHub Verified）"
+            echo
+            cat release-pr-body.md
+          } >> "${GITHUB_STEP_SUMMARY}"
