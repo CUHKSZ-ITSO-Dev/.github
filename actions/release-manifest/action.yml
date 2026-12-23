@@ -15,8 +15,9 @@ inputs:
     description: 镜像映射 JSON（repository、tag、digest）
     required: true
   migration-directory:
-    description: 迁移文件所在目录
-    required: true
+    description: 迁移文件所在目录；服务无独立迁移时留空
+    required: false
+    default: ""
   rollback-version:
     description: 回滚版本标签；留空时查询上一正式 Release
     required: false
