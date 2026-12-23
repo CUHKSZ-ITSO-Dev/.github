@@ -54,13 +54,13 @@ class SelectionTest(unittest.TestCase):
     def test_manual_input_changes_keep_true_full_or_target_manual_lane(self):
         manual = set(self.config['groups'][1]['tests'])
         # 手册正文与手册代码变更:定向手册车道 + 冒烟
-        for path in ['docs/manual/zh-CN/02-chat/01-confirm-card.md', 'src/manual/parse.ts',
-                     'docs/open-platform/en/01-intro.md', 'docs/resources/zh-CN/01-models.md']:
+        for path in ['content/manual/zh-CN/02-chat/01-confirm-card.md', 'src/manual/parse.ts',
+                     'content/open-platform/en/01-intro.md', 'content/resources/zh-CN/01-models.md']:
             selected, _, lane = self.select_full([path])
             self.assertEqual(lane, 'targeted', path)
             self.assertEqual(set(selected), {*self.config['smoke'], *manual}, path)
         # 手册输入面 + 未映射路径:不确定面扩大,保持真正全量
-        selected, _, lane = self.select_full(['docs/manual/zh-CN/02-chat/01-confirm-card.md', 'src/pages/NewPage.tsx'])
+        selected, _, lane = self.select_full(['content/manual/zh-CN/02-chat/01-confirm-card.md', 'src/pages/NewPage.tsx'])
         self.assertEqual((selected, lane), ([], 'full'))
         # 手册测试文件本身变更:定向该文件
         selected, _, lane = self.select_full(['playwright/manual-figures.spec.ts'])
@@ -142,7 +142,7 @@ class UiImpactTest(unittest.TestCase):
             self.assertEqual(lane, 'focused')
             self.assertEqual(tests, sorted(expected))
         self.assertEqual(self.browser(files + ['src/router.tsx'])[2], 'core')
-        self.assertEqual(self.browser(files + ['docs/manual/new.md'])[2], 'full')
+        self.assertEqual(self.browser(files + ['content/manual/new.md'])[2], 'full')
         (self.workspace / groups[-1]['tests'][0]).unlink()
         self.assertEqual(self.browser(files)[2], 'full')
 
@@ -198,7 +198,7 @@ class UiImpactTest(unittest.TestCase):
     def test_unknown_missing_and_mixed_changes_do_not_narrow(self):
         source = self.group['sources'][0]
         for path in ['src/stores/session.ts', 'pnpm-lock.yaml', 'src/no.test.ts',
-                     'docs/manual/new.md', 'playwright/fixtures/shared.ts', "src/$(true).test.ts"]:
+                     'content/manual/new.md', 'playwright/fixtures/shared.ts', "src/$(true).test.ts"]:
             files = [source, path]
             self.assertIsNone(self.lint(files))
             self.assertIn(self.browser(files)[2], ('core', 'full'))
