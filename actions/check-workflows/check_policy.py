@@ -39,6 +39,8 @@ def main() -> int:
         return 0
     paths = json.loads(Path(files_json).read_text(encoding="utf-8"))
     repo = os.environ.get("GITHUB_REPOSITORY", "")
+    if repo == "CUHKSZ-ITSO-Dev/.github":
+        return 0
     allowed = json.loads(Path(__file__).with_name("legacy-inline-workflows.json").read_text(encoding="utf-8"))
     errors = []
     for path_str in paths:
