@@ -206,6 +206,20 @@ def merge_config_maps(base: dict, overlay: dict) -> dict:
     return result
 
 
+def reject_feature_flag_config(root: Path, commit: str) -> None:
+    proc = subprocess.run(
+        ["git", "-C", str(root), "ls-tree", "-r", "--name-only", commit, "--", "config/features"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        fail(f"检查 feature flag 目录失败: {proc.stderr.strip()}")
+    paths = [line for line in proc.stdout.splitlines() if line]
+    if paths:
+        fail(f"业务仓库不得包含 feature flag 配置: {', '.join(paths[:5])}")
+
+
 def read_config_contract(root: Path, commit: str) -> dict | None:
     config_root = "config/app"
     schema_raw = read_git_file(root, commit, f"{config_root}/schema.yaml")
@@ -383,6 +397,7 @@ def main() -> None:
         "images": images,
         "migrations": read_migrations(Path(args.repo_root), commit, migration_directory),
     }
+    reject_feature_flag_config(Path(args.repo_root), commit)
     config = read_config_contract(Path(args.repo_root), commit)
     if config is not None:
         manifest["config"] = config

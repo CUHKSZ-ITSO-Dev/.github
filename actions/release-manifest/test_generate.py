@@ -110,6 +110,15 @@ class ReleaseManifestActionTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             manifest.read_config_contract(self.repo, commit)
 
+    def test_feature_flag_config_directory_is_rejected(self):
+        commit = self.commit({"config/features/flags.yaml": "alpha: true\n"})
+        with self.assertRaises(SystemExit):
+            manifest.reject_feature_flag_config(self.repo, commit)
+
+    def test_feature_flag_config_absent_is_allowed(self):
+        commit = self.commit({"config/app/schema.yaml": "schemaVersion: 1\n"})
+        manifest.reject_feature_flag_config(self.repo, commit)
+
     def test_config_contract_rejects_secret_field(self):
         files = self._config_files()
         files["config/app/schema.yaml"] = (
