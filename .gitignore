@@ -1,2 +1,25 @@
 __pycache__/
 actions/check-pr-commits/node_modules/
+
+# 通用本地与 AI 临时状态
+.omp/
+.openchamber/
+.playwright-mcp/
+.claude/
+.codex/
+tmp/
+temp/
+*.tmp
+*.bak
+*.orig
+*.rej
+*.log
+.env.local
+.env.*.local
+.DS_Store
+Thumbs.db
+.venv/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+coverage/
