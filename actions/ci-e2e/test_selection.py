@@ -298,7 +298,7 @@ class UniAuthSelectionTest(unittest.TestCase):
         from selection import selected_command
         package = self.workspace / 'uniauth-vite/package.json'
         package.write_text(json.dumps({'scripts': {'check:ci': 'node scripts/run-checks.mjs --ci'}}))
-        paths = ['.github/workflows/frontend-lint.yml']
+        paths = ['.github/workflows/ci.yml']
         command = selected_command('CUHKSZ-ITSO-Dev/UniAuth', True, paths, [], 'pnpm run check', self.workspace)
         self.assertTrue(command.startswith("echo 'CI 入口"))
         self.assertEqual(selected_command('CUHKSZ-ITSO-Dev/UniAuth', False, paths, [], 'pnpm run check', self.workspace), 'pnpm run check')

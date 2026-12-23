@@ -10,7 +10,7 @@ const matches = (repo, kind, path) => picomatch(
 
 test('三仓只改 CI 入口不启动 Go 测试、lint 和迁移数据库', () => {
   for (const repo of ['Chat', 'UniAuth', 'open-platform']) {
-    for (const file of ['.github/workflows/go-test.yml', '.github/workflows/test.yml', '.github/workflows/golangci-lint.yml', '.github/workflows/migration-check.yml']) {
+    for (const file of ['.github/workflows/ci.yml', '.github/workflows/go-test.yml', '.github/workflows/test.yml', '.github/workflows/golangci-lint.yml', '.github/workflows/migration-check.yml']) {
       assert.equal(matches(repo, 'go-test', file), false, `${repo}/${file}`);
       assert.equal(matches(repo, 'golangci-lint', file), false, `${repo}/${file}`);
       const migration = profiles[`CUHKSZ-ITSO-Dev/${repo}`]['migration-check'];
@@ -18,7 +18,7 @@ test('三仓只改 CI 入口不启动 Go 测试、lint 和迁移数据库', () =
     }
   }
   // 前端编排本身属于门禁契约，变更必须验证完整前端检查。
-  for (const file of ['.github/workflows/frontend-lint.yml', '.github/workflows/frontend-build.yml',
+  for (const file of ['.github/workflows/ci.yml',
     '.github/frontend-check-contract.json', 'scripts/check_frontend_ci_policy.py',
     'scripts/test_frontend_ci_policy.py', 'docs/规范/前端/README.md']) {
     assert.equal(matches('UniAuth', 'frontend-check', file), true, file);
