@@ -15,7 +15,6 @@ from pathlib import Path
 DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 VERSION_RE = re.compile(r"^v\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$")
-FILE_VERSION_RE = re.compile(r"^(\d+)_")
 TARK_RE = re.compile(r"(?:CUHKSZ-ITSO-Dev/)?Tark#(\d+)")
 
 
@@ -79,10 +78,12 @@ def read_migrations(root: Path, commit: str, directory: str) -> dict:
         parts = meta.split()
         if len(parts) < 3 or parts[1] != "blob":
             fail(f"迁移路径不是 blob: {line}")
+        name = Path(path).name
+        match = re.fullmatch(r"([0-9]{6,})_.*\.sql", name)
+        if not match:
+            continue
         files[path] = parts[2]
-        match = FILE_VERSION_RE.match(Path(path).name)
-        if match:
-            targets.append(int(match.group(1)))
+        targets.append(int(match.group(1)))
     if not files:
         fail(f"迁移目录为空: {directory}")
     if not targets:
@@ -116,16 +117,28 @@ def github_get(path: str, token: str) -> object | None:
 
 
 def lookup_rollback(repository: str, version: str, token: str) -> str | None:
-    releases = github_get(f"/repos/{repository}/releases?per_page=50", token)
+    current = github_get(f"/repos/{repository}/releases/tags/{version}", token)
+    current_time = ""
+    if isinstance(current, dict):
+        current_time = str(current.get("published_at") or current.get("created_at") or "")
+    releases = github_get(f"/repos/{repository}/releases?per_page=100", token)
     if not isinstance(releases, list):
         return None
+    candidates = []
     for release in releases:
-        if not isinstance(release, dict) or release.get("draft"):
+        if not isinstance(release, dict) or release.get("draft") or release.get("prerelease"):
             continue
         tag = str(release.get("tag_name", "")).strip()
-        if tag and tag != version:
-            return tag
-    return None
+        if not tag or tag == version:
+            continue
+        released_at = str(release.get("published_at") or release.get("created_at") or "")
+        if current_time and released_at and released_at >= current_time:
+            continue
+        candidates.append((released_at, tag))
+    if not candidates:
+        return None
+    candidates.sort(reverse=True)
+    return candidates[0][1]
 
 
 def lookup_tark(repository: str, version: str, token: str) -> str | None:

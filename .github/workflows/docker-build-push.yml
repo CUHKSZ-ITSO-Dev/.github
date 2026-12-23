@@ -168,6 +168,7 @@ jobs:
           IMAGE_DESCRIPTION: ${{ inputs.image-description }}
           SEMVER_TAGS: ${{ inputs.semver-tags }}
           LATEST_TAG: ${{ inputs.latest-tag }}
+          REVISION: ${{ inputs.checkout-ref || github.sha }}
         run: |
           set -euo pipefail
 
@@ -185,9 +186,9 @@ jobs:
               fi
               echo "type=raw,value=${VERSION_TAG}"
               if [ "$SEMVER_TAGS" = "true" ]; then
-                echo "type=semver,pattern=v{{major}},enable=${{ github.event_name == 'push' }}"
-                echo "type=semver,pattern=v{{major}}.{{minor}},enable=${{ github.event_name == 'push' }}"
-                echo "type=raw,value=latest,enable=${{ github.event_name == 'push' }}"
+                echo "type=semver,pattern=v{{major}},enable=${{ github.event_name == 'push' || github.event_name == 'release' }}"
+                echo "type=semver,pattern=v{{major}}.{{minor}},enable=${{ github.event_name == 'push' || github.event_name == 'release' }}"
+                echo "type=raw,value=latest,enable=${{ github.event_name == 'push' || github.event_name == 'release' }}"
               elif [ "$LATEST_TAG" = "true" ]; then
                 echo "type=raw,value=latest"
               fi
@@ -199,10 +200,11 @@ jobs:
               printf '%s\n' "$METADATA_LABELS"
             fi
             if [ -n "$IMAGE_DESCRIPTION" ]; then
-              echo "org.opencontainers.image.description=${IMAGE_DESCRIPTION}"
+              description=$(printf '%s' "$IMAGE_DESCRIPTION" | sed "s/{{sha}}/${REVISION}/g")
+              echo "org.opencontainers.image.description=${description}"
             fi
             echo "org.opencontainers.image.created={{commit_date 'YYYY-MM-DDTHH:mm:ss.SSS[Z]'}}"
-            echo "org.opencontainers.image.revision={{sha}}"
+            echo "org.opencontainers.image.revision=${REVISION}"
             if [ -n "$VERSION_TAG" ]; then
               echo "org.opencontainers.image.version=${VERSION_TAG}"
             fi
