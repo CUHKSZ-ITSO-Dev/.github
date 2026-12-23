@@ -326,6 +326,35 @@ class PermissionManifestTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             aggregate.build_snapshot([self.root / "manifest.json"])
 
+    def test_repository_mapping_auto_selects_service_and_skips_unmapped(self):
+        self.write({
+            "internal/feature.go": (
+                "package x\n"
+                "func a() { FeatureAllowed(ctx, upn, \"feature/chat/aippt\") }\n"
+            ),
+        })
+        script = Path(__file__).resolve().parent / "generate.py"
+        mapped = subprocess.run(
+            [sys.executable, str(script), "--root", str(self.root), "--repository", "CUHKSZ-ITSO-Dev/Chat", "--check"],
+            capture_output=True, text=True,
+        )
+        self.assertNotEqual(mapped.returncode, 0)  # 还没有生成清单
+        subprocess.run(
+            [sys.executable, str(script), "--root", str(self.root), "--repository", "CUHKSZ-ITSO-Dev/Chat"],
+            check=True, capture_output=True, text=True,
+        )
+        out = self.root / "permission-consumers.json"
+        data = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(data["repo"], "Chat")
+        self.assertEqual(data["service"], "chat")
+        self.assertEqual([e["match"]["pattern"] for e in data["entries"]], ["feature/chat/aippt#access"])
+        skipped = subprocess.run(
+            [sys.executable, str(script), "--root", str(self.root), "--repository", "CUHKSZ-ITSO-Dev/Other"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(skipped.returncode, 0, skipped.stderr)
+        self.assertIn("跳过", skipped.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

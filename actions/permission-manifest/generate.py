@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -323,18 +324,35 @@ def build_manifest(root: Path, repo: str, service: str, services_file: str = "")
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", default=".")
-    parser.add_argument("--repo", required=True)
-    parser.add_argument("--service", required=True)
-    parser.add_argument("--output", default="permission-consumers.json")
+    parser.add_argument("--repo", default="")
+    parser.add_argument("--service", default="")
+    parser.add_argument("--repository", default="", help="按 GITHUB_REPOSITORY 查找集中登记的仓库配置")
+    parser.add_argument("--output", default="")
     parser.add_argument("--services-file", default="")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
 
     root = Path(args.root).resolve()
-    output = Path(args.output)
+    repo, service, output_name, services_file = args.repo, args.service, args.output, args.services_file
+    if not repo or not service:
+        repository = args.repository or os.environ.get("GITHUB_REPOSITORY", "")
+        mappings = json.loads(Path(__file__).with_name("repositories.json").read_text(encoding="utf-8"))
+        config = next((item for key, item in mappings.items() if key.casefold() == repository.casefold()), None)
+        if config is None:
+            if args.repository:
+                print(f"跳过未登记权限消费清单的仓库: {repository}")
+                return 0
+            print("必须提供 --repo/--service 或 --repository", file=sys.stderr)
+            return 2
+        repo = repo or config.get("repo", "")
+        service = service or config.get("service", "")
+        output_name = output_name or config.get("output", "permission-consumers.json")
+        services_file = services_file or config.get("services-file", "")
+    output_name = output_name or "permission-consumers.json"
+    output = Path(output_name)
     if not output.is_absolute():
         output = root / output
-    rendered = json.dumps(build_manifest(root, args.repo, args.service, args.services_file), ensure_ascii=False, indent=2) + "\n"
+    rendered = json.dumps(build_manifest(root, repo, service, services_file), ensure_ascii=False, indent=2) + "\n"
     if args.check:
         if not output.exists():
             print(f"::error::{args.output} 不存在，请运行 permission-manifest 生成", file=sys.stderr)

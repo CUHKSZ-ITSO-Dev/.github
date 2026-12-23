@@ -2,15 +2,17 @@ name: 权限消费清单
 description: 从消费仓库源码自动生成或校验 permission-consumers.json
 inputs:
   repo:
-    description: 仓库显示名（如 Chat、UI、UniAuth）
-    required: true
-  service:
-    description: 服务标识（如 chat、ui、gateway）
-    required: true
-  output:
-    description: 生成文件路径
+    description: 仓库显示名（如 Chat、UI、UniAuth）；留空时按 repositories.json 自动匹配
     required: false
-    default: permission-consumers.json
+    default: ""
+  service:
+    description: 服务标识（如 chat、ui、gateway）；留空时按 repositories.json 自动匹配
+    required: false
+    default: ""
+  output:
+    description: 生成文件路径；留空时使用集中配置或 permission-consumers.json
+    required: false
+    default: ""
   services-file:
     description: 配置驱动的服务名清单文件（每行一个服务名，可带 # 注释）；仅用于无法从源码静态推导的转发服务
     required: false
@@ -32,7 +34,15 @@ runs:
         CHECK: ${{ inputs.check }}
       run: |
         set -euo pipefail
-        args=(--root . --repo "$REPO_NAME" --service "$SERVICE_NAME" --output "$OUTPUT_PATH")
+        args=(--root .)
+        if [ -n "$REPO_NAME" ] && [ -n "$SERVICE_NAME" ]; then
+          args+=(--repo "$REPO_NAME" --service "$SERVICE_NAME")
+        else
+          args+=(--repository "$GITHUB_REPOSITORY")
+        fi
+        if [ -n "$OUTPUT_PATH" ]; then
+          args+=(--output "$OUTPUT_PATH")
+        fi
         if [ -n "$SERVICES_FILE" ]; then
           args+=(--services-file "$SERVICES_FILE")
         fi

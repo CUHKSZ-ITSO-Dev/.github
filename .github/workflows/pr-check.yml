@@ -45,6 +45,11 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
+      - name: 校验权限消费清单
+        uses: CUHKSZ-ITSO-Dev/.github/actions/permission-manifest@main
+        with:
+          check: "true"
+
       - name: 检查迁移文件
         uses: CUHKSZ-ITSO-Dev/.github/actions/check-migration-files@main
         with:
