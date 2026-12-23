@@ -170,3 +170,9 @@ PR 入口始终创建检查，范围判断在 job 内执行；保守覆盖所有
 执行前固定 Ubuntu 24.04、Helm 和 Python、缓存 pip 下载，设置 20 分钟超时并记录 runner 资源消耗。
 遥测和三环境探针由发布契约脚本复用已有渲染验证，Python 语法检查覆盖整个 scripts 目录。
 共享工作流新增或执行行为调整时，先验证公共配置与 actionlint，再对 Cluster 精确提交执行完整检查。
+
+## 文档入口
+
+- [维护手册](docs/维护手册.md)：本仓库文档索引与验证
+- [Platform-Handbook](https://github.com/CUHKSZ-ITSO-Dev/Platform-Handbook)：跨仓库规则与契约
+- [Cluster 发版手册](https://github.com/CUHKSZ-ITSO-Dev/Cluster/blob/main/docs/发版手册/README.md)：发布、验收与回滚
