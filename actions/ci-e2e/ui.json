@@ -24,9 +24,9 @@
       "name": "manual-docs",
       "manual": true,
       "sources": [
-        "docs/manual/",
-        "docs/open-platform/",
-        "docs/resources/",
+        "content/manual/",
+        "content/open-platform/",
+        "content/resources/",
         "src/manual/"
       ],
       "tests": [
