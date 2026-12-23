@@ -1,0 +1,46 @@
+name: 权限消费清单
+
+on:
+  workflow_call:
+    inputs:
+      repo:
+        description: 仓库显示名（如 Chat、UI、UniAuth）
+        required: true
+        type: string
+      service:
+        description: 服务标识（如 chat、ui、gateway）
+        required: true
+        type: string
+      output:
+        description: 生成文件路径
+        required: false
+        type: string
+        default: permission-consumers.json
+      services-file:
+        description: 配置驱动的服务名清单；仅用于无法从源码静态推导的转发服务
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 校验权限消费清单
+        uses: CUHKSZ-ITSO-Dev/.github/actions/permission-manifest@main
+        with:
+          repo: ${{ inputs.repo }}
+          service: ${{ inputs.service }}
+          output: ${{ inputs.output }}
+          services-file: ${{ inputs.services-file }}
+          check: "true"

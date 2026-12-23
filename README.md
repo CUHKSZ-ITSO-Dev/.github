@@ -46,8 +46,36 @@
 | `.github/workflows/ghcr-cleanup-container-versions.yml` | 统一清理 GHCR 容器包旧版本，默认保留最新 5 个版本。 | `doc-intelligence`、`rag` |
 | `.github/workflows/ghcr-cleanup-untagged.yml` | 清理 GHCR 中无 tag 的孤儿版本，保留指定数量。 | `docparse` |
 | `.github/workflows/frontend-docker-build-push.yml` | 统一前端构建后再构建 Docker 镜像的流程，用于 Dockerfile 依赖预构建静态目录的项目；支持按需生成同源 `version-data.json`，字段包含版本、完整提交 SHA、提交链接、构建时间、拉取请求和拉取请求链接。版本页状态由 Gateway 聚合时统一判断。 | `UniAuth` |
+| `.github/workflows/permission-consumers.yml` | 从消费仓库源码生成并校验 `permission-consumers.json`，供企业权限使用方投影使用。 | `Chat`、`UI`、`UniAuth`、`open-platform`、`Doubao-Speech-Service`、`Gateway` |
 
 调用仓库只保留触发入口、共享工作流引用和多配置必需的 `check-profile` 等少量参数；公共检查逻辑、工具版本、检查命令和集中配置集中在这里维护。发布、部署、制品构建的通用机械步骤可以复用本仓库工作流；具体部署仓库、环境路径、集群字段、对象存储端点、Secret 名称映射和内部架构说明仍由各调用仓库自行维护。
+
+## 权限消费清单
+
+`schemaVersion` 为 1 的 `permission-consumers.json` 由消费仓库的入口工作流调用
+`actions/permission-manifest` 按源码生成并校验；手工改清单会在 PR 检查失败。清单只记录
+权限点键、匹配方式、仓库/服务标识与证据位置，不参与判权。
+
+- `Chat`、`UI`、`UniAuth`、`open-platform`、`Doubao-Speech-Service`、`Gateway` 各自维护根目录清单。
+- 源码中的能力常量、权限调用点、`FEATURE_IDS` 与 UniAuth 权限目录是自动提取来源；常量经跨文件解析，
+  注释、测试目录与生成的文件目录不进入证据。
+- `Gateway` 的代理服务名来自运行配置，源码只能确定固定入口；`proxy_host_map` 中的服务名维护在
+  Gateway 的 `permission-consumers.services`，工作流通过 `services-file` 传入并校验。新增、删除代理服务时
+  同一次变更更新该文件。
+- UniAuth 的嵌入快照 `uniauth-gf/internal/permissionconsumer/data/consumers.json` 由各仓库清单汇总：
+
+```bash
+python3 actions/permission-manifest/aggregate.py \
+  --manifest ../Chat/permission-consumers.json \
+  --manifest ../UI/permission-consumers.json \
+  --manifest ../Gateway/permission-consumers.json \
+  --manifest ../Doubao-Speech-Service/permission-consumers.json \
+  --manifest ../open-platform/permission-consumers.json \
+  --manifest ../UniAuth/permission-consumers.json \
+  --output ../UniAuth/uniauth-gf/internal/permissionconsumer/data/consumers.json
+```
+
+汇总脚本按仓库/服务/匹配方式稳定排序并拒绝重复条目；修改任一消费方清单后同步更新嵌入快照。
 
 ## 普通 PR 的迁移文件门禁
 

@@ -1,0 +1,42 @@
+name: 权限消费清单
+description: 从消费仓库源码自动生成或校验 permission-consumers.json
+inputs:
+  repo:
+    description: 仓库显示名（如 Chat、UI、UniAuth）
+    required: true
+  service:
+    description: 服务标识（如 chat、ui、gateway）
+    required: true
+  output:
+    description: 生成文件路径
+    required: false
+    default: permission-consumers.json
+  services-file:
+    description: 配置驱动的服务名清单文件（每行一个服务名，可带 # 注释）；仅用于无法从源码静态推导的转发服务
+    required: false
+    default: ""
+  check:
+    description: 只校验已生成文件与源码一致，不写入文件
+    required: false
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - name: 生成或校验权限消费清单
+      shell: bash
+      env:
+        REPO_NAME: ${{ inputs.repo }}
+        SERVICE_NAME: ${{ inputs.service }}
+        OUTPUT_PATH: ${{ inputs.output }}
+        SERVICES_FILE: ${{ inputs.services-file }}
+        CHECK: ${{ inputs.check }}
+      run: |
+        set -euo pipefail
+        args=(--root . --repo "$REPO_NAME" --service "$SERVICE_NAME" --output "$OUTPUT_PATH")
+        if [ -n "$SERVICES_FILE" ]; then
+          args+=(--services-file "$SERVICES_FILE")
+        fi
+        if [ "$CHECK" = "true" ]; then
+          args+=(--check)
+        fi
+        python3 "$GITHUB_ACTION_PATH/generate.py" "${args[@]}"

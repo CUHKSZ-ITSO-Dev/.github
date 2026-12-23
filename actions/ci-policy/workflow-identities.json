@@ -113,5 +113,11 @@
     "jobs": {
       "check": "Check"
     }
+  },
+  ".github/workflows/permission-consumers.yml": {
+    "name": "权限消费清单",
+    "jobs": {
+      "check": "Check"
+    }
   }
 }
