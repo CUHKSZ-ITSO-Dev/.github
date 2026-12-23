@@ -77,6 +77,52 @@ class ReleaseManifestActionTest(unittest.TestCase):
         with mock.patch.object(manifest, "github_get", side_effect=[None, releases]):
             self.assertEqual(manifest.lookup_rollback("owner/repo", "v1.26.0", "token"), "v1.25.0")
 
+    def _config_files(self):
+        return {
+            "config/app/schema.yaml": (
+                "schemaVersion: 1\n"
+                "fields:\n"
+                "  server.port:\n"
+                "    type: integer\n"
+                "  logger.stdout:\n"
+                "    type: boolean\n"
+            ),
+            "config/app/defaults.yaml": "server:\n  port: 8000\nlogger:\n  stdout: true\n",
+            "config/app/environments/dev.yaml": "server:\n  port: 8001\n",
+            "config/app/environments/uat.yaml": "logger:\n  stdout: false\n",
+            "config/app/environments/prod.yaml": "{}\n",
+        }
+
+    def test_config_contract_resolves_defaults_and_environment_overrides(self):
+        commit = self.commit(self._config_files())
+        config = manifest.read_config_contract(self.repo, commit)
+        self.assertEqual(config["root"], "config/app")
+        self.assertEqual(config["environments"]["dev"]["server"]["port"], 8001)
+        self.assertTrue(config["environments"]["dev"]["logger"]["stdout"])
+        self.assertFalse(config["environments"]["uat"]["logger"]["stdout"])
+        self.assertEqual(config["environments"]["prod"]["server"]["port"], 8000)
+        self.assertEqual(len(config["sha256"]), 64)
+
+    def test_config_contract_rejects_unknown_field(self):
+        files = self._config_files()
+        files["config/app/environments/uat.yaml"] = "unknown:\n  key: true\n"
+        commit = self.commit(files)
+        with self.assertRaises(SystemExit):
+            manifest.read_config_contract(self.repo, commit)
+
+    def test_config_contract_rejects_secret_field(self):
+        files = self._config_files()
+        files["config/app/schema.yaml"] = (
+            "schemaVersion: 1\n"
+            "fields:\n"
+            "  database.default.link:\n"
+            "    type: string\n"
+            "    secret: true\n"
+        )
+        commit = self.commit(files)
+        with self.assertRaises(SystemExit):
+            manifest.read_config_contract(self.repo, commit)
+
 
 if __name__ == "__main__":
     unittest.main()

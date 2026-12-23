@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -11,6 +12,8 @@ import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+import yaml
 
 DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -124,6 +127,138 @@ def read_migrations(root: Path, commit: str, directory: str) -> dict | None:
         "targetVersion": revision.group(1),
         "files": dict(sorted(python_files.items())),
     }
+
+
+def read_git_file(root: Path, commit: str, path: str) -> bytes | None:
+    proc = subprocess.run(
+        ["git", "-C", str(root), "show", f"{commit}:{path}"],
+        check=False,
+        capture_output=True,
+    )
+    if proc.returncode != 0:
+        return None
+    return proc.stdout
+
+
+def flatten_config(value: object, prefix: str = "") -> dict:
+    if not isinstance(value, dict):
+        fail(f"配置节点必须是映射: {prefix or '<root>'}")
+    result = {}
+    for key, item in value.items():
+        if not isinstance(key, str) or not key:
+            fail(f"配置键非法: {prefix or '<root>'}")
+        path = f"{prefix}.{key}" if prefix else key
+        if isinstance(item, dict):
+            result.update(flatten_config(item, path))
+        else:
+            result[path] = item
+    return result
+
+
+def config_type_matches(value: object, expected: str) -> bool:
+    if expected == "string":
+        return isinstance(value, str)
+    if expected == "integer":
+        return isinstance(value, int) and not isinstance(value, bool)
+    if expected == "number":
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if expected == "boolean":
+        return isinstance(value, bool)
+    if expected == "list":
+        return isinstance(value, list)
+    if expected == "map":
+        return isinstance(value, dict)
+    return False
+
+
+def validate_config_value(fields: dict, path: str, value: object) -> None:
+    field = fields.get(path)
+    if not isinstance(field, dict):
+        fail(f"配置字段未在 schema 声明: {path}")
+    if field.get("secret") is True:
+        fail(f"非敏感配置不能声明 secret 字段: {path}")
+    expected = field.get("type")
+    if expected not in {"string", "integer", "number", "boolean", "list", "map"}:
+        fail(f"schema 字段类型非法: {path}")
+    if not config_type_matches(value, expected):
+        fail(f"配置字段类型不匹配: {path} 期望 {expected}")
+
+
+def parse_config_map(raw: bytes, label: str) -> dict:
+    try:
+        value = yaml.safe_load(raw.decode("utf-8"))
+    except (UnicodeDecodeError, yaml.YAMLError) as exc:
+        fail(f"读取配置失败 {label}: {exc}")
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        fail(f"配置根节点必须是映射: {label}")
+    return value
+
+
+def merge_config_maps(base: dict, overlay: dict) -> dict:
+    result = json.loads(json.dumps(base))
+    for key, value in overlay.items():
+        if isinstance(value, dict) and isinstance(result.get(key), dict):
+            result[key] = merge_config_maps(result[key], value)
+        else:
+            result[key] = value
+    return result
+
+
+def read_config_contract(root: Path, commit: str) -> dict | None:
+    config_root = "config/app"
+    schema_raw = read_git_file(root, commit, f"{config_root}/schema.yaml")
+    if schema_raw is None:
+        return None
+    schema = parse_config_map(schema_raw, f"{config_root}/schema.yaml")
+    if schema.get("schemaVersion") != 1:
+        fail("config/app/schema.yaml schemaVersion 必须为 1")
+    fields = schema.get("fields")
+    if not isinstance(fields, dict) or not fields:
+        fail("config/app/schema.yaml 缺少 fields")
+    for path, field in fields.items():
+        if not isinstance(path, str) or not isinstance(field, dict):
+            fail(f"config/app/schema.yaml 字段定义非法: {path}")
+        if field.get("secret") is True:
+            fail(f"非敏感配置不能声明 secret 字段: {path}")
+        if field.get("type") not in {"string", "integer", "number", "boolean", "list", "map"}:
+            fail(f"config/app/schema.yaml 字段类型非法: {path}")
+    defaults_raw = read_git_file(root, commit, f"{config_root}/defaults.yaml")
+    if defaults_raw is None:
+        fail("config/app/defaults.yaml 缺失")
+    defaults = parse_config_map(defaults_raw, f"{config_root}/defaults.yaml")
+    flat_defaults = flatten_config(defaults)
+    for path, value in flat_defaults.items():
+        validate_config_value(fields, path, value)
+    missing = sorted(set(fields) - set(flat_defaults))
+    if missing:
+        fail(f"config/app/defaults.yaml 缺少字段: {', '.join(missing)}")
+    environments = {}
+    for environment in ("dev", "uat", "prod"):
+        raw = read_git_file(root, commit, f"{config_root}/environments/{environment}.yaml")
+        if raw is None:
+            fail(f"config/app/environments/{environment}.yaml 缺失")
+        overlay = parse_config_map(raw, f"{config_root}/environments/{environment}.yaml")
+        for path, value in flatten_config(overlay).items():
+            validate_config_value(fields, path, value)
+        resolved = merge_config_maps(defaults, overlay)
+        for path, value in flatten_config(resolved).items():
+            validate_config_value(fields, path, value)
+        missing = sorted(set(fields) - set(flatten_config(resolved)))
+        if missing:
+            fail(f"config/app/environments/{environment}.yaml 合并后缺少字段: {', '.join(missing)}")
+        environments[environment] = resolved
+    payload = {
+        "schemaVersion": 1,
+        "root": config_root,
+        "schema": schema,
+        "defaults": defaults,
+        "environments": environments,
+    }
+    canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    payload["sha256"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    return payload
 
 
 def github_get(path: str, token: str) -> object | None:
@@ -248,6 +383,9 @@ def main() -> None:
         "images": images,
         "migrations": read_migrations(Path(args.repo_root), commit, migration_directory),
     }
+    config = read_config_contract(Path(args.repo_root), commit)
+    if config is not None:
+        manifest["config"] = config
     output = Path(args.output)
     output.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"已生成 {output}")
