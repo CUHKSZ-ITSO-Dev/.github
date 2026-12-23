@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import tempfile
@@ -119,6 +120,11 @@ class ReleaseManifestActionTest(unittest.TestCase):
         commit = self.commit({"config/app/schema.yaml": "schemaVersion: 1\n"})
         manifest.reject_feature_flag_config(self.repo, commit)
 
+    def test_config_contract_rejects_config_app_without_schema(self):
+        commit = self.commit({"config/app/defaults.yaml": "server:\n  port: 8000\n"})
+        with self.assertRaises(SystemExit):
+            manifest.read_config_contract(self.repo, commit)
+
     def test_config_contract_rejects_secret_field(self):
         files = self._config_files()
         files["config/app/schema.yaml"] = (
@@ -131,6 +137,53 @@ class ReleaseManifestActionTest(unittest.TestCase):
         commit = self.commit(files)
         with self.assertRaises(SystemExit):
             manifest.read_config_contract(self.repo, commit)
+
+    def test_validate_manifest_allows_absent_config(self):
+        manifest.validate_manifest({"service": "ui", "version": "v1.2.3"})
+
+    def test_validate_manifest_rejects_features(self):
+        with self.assertRaises(SystemExit):
+            manifest.validate_manifest({"features": {"alpha": True}})
+
+    def test_validate_manifest_requires_complete_config_contract(self):
+        with self.assertRaises(SystemExit):
+            manifest.validate_manifest({"config": {"schema": {}, "defaults": {}}})
+
+    def test_main_writes_config_contract_without_features(self):
+        commit = self.commit(self._config_files())
+        output = self.repo / "out" / "release-manifest.json"
+        output.parent.mkdir()
+        digest = "sha256:" + "a" * 64
+        env = {
+            "SERVICE": "chat",
+            "VERSION": "v1.2.3",
+            "COMMIT": commit,
+            "IMAGES_JSON": json.dumps({
+                "chat-go": {
+                    "repository": "ghcr.io/cuhksz-itso-dev/chat-go",
+                    "tag": "v1.2.3",
+                    "digest": digest,
+                }
+            }),
+            "MIGRATION_DIRECTORY": "",
+            "GITHUB_REPOSITORY": "",
+            "GH_TOKEN": "",
+            "GITHUB_SERVER_URL": "https://github.com",
+            "GITHUB_RUN_ID": "",
+        }
+        argv = ["generate.py", "--output", str(output), "--repo-root", str(self.repo)]
+        with mock.patch.dict(os.environ, env, clear=False), mock.patch.object(sys, "argv", argv):
+            manifest.main()
+        data = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(data["service"], "chat")
+        self.assertEqual(data["commit"], commit)
+        self.assertEqual(data["images"]["chat-go"]["digest"], digest)
+        self.assertNotIn("features", data)
+        config = data["config"]
+        for key in ("schema", "defaults", "environments", "sha256"):
+            self.assertIn(key, config)
+        self.assertEqual(set(config["environments"]), {"dev", "uat", "prod"})
+        self.assertEqual(len(config["sha256"]), 64)
 
 
 if __name__ == "__main__":

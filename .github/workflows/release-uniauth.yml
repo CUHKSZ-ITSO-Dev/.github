@@ -12,37 +12,20 @@ jobs:
   prepare:
     name: 解析 Release
     runs-on: ubuntu-latest
+    # draft release 只对具备 push 权限的 token 可见，因此校验 job 也请求 contents: write。
     permissions:
-      contents: read
+      contents: write
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
       commit: ${{ steps.commit.outputs.commit }}
     steps:
-      - name: 校验 Release 并解析标签
+      - name: 校验或创建 draft Release
         id: tag
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.release_tag }}
-          EVENT_NAME: ${{ github.event_name }}
-        run: |
-          set -euo pipefail
-          [ -n "$TAG" ] || { echo "::error::缺少 release tag"; exit 1; }
-          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$'; then
-            echo "::error::Release 标签格式无效：$TAG"
-            exit 1
-          fi
-          info="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,body,assets)"
-          body="$(printf '%s' "$info" | jq -r '.body // ""')"
-          if [ -z "$body" ]; then
-            echo "::error::Release notes 不能为空，请使用 GitHub 自动生成发布说明"
-            exit 1
-          fi
-          assets="$(printf '%s' "$info" | jq -r '.assets[]?.name')"
-          if [ "$EVENT_NAME" = "workflow_dispatch" ] && printf '%s\n' "$assets" | grep -qx 'release-manifest.json'; then
-            echo "::error::Release $TAG 已存在 release-manifest.json，拒绝异常补构建覆盖已发布清单"
-            exit 1
-          fi
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+        uses: CUHKSZ-ITSO-Dev/.github/actions/release-lifecycle@main
+        with:
+          mode: check
+          tag: ${{ inputs.release_tag }}
+          token: ${{ github.token }}
 
       - name: 读取源码提交
         uses: actions/checkout@v7.0.1
@@ -176,8 +159,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-      - name: 上传发布清单
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.prepare.outputs.tag }}
-        run: gh release upload "$TAG" release-manifest.json --repo "$GITHUB_REPOSITORY" --clobber
+      - name: 上传发布清单到 draft Release
+        uses: CUHKSZ-ITSO-Dev/.github/actions/release-lifecycle@main
+        with:
+          mode: upload
+          tag: ${{ needs.prepare.outputs.tag }}
+          token: ${{ github.token }}
+          asset: release-manifest.json
+
+      - name: 校验 draft Release 的发布清单 asset
+        uses: CUHKSZ-ITSO-Dev/.github/actions/release-lifecycle@main
+        with:
+          mode: verify-asset
+          tag: ${{ needs.prepare.outputs.tag }}
+          token: ${{ github.token }}
+
+      - name: 发布 draft Release
+        uses: CUHKSZ-ITSO-Dev/.github/actions/release-lifecycle@main
+        with:
+          mode: publish
+          tag: ${{ needs.prepare.outputs.tag }}
+          token: ${{ github.token }}

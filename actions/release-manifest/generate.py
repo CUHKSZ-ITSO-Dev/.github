@@ -224,6 +224,16 @@ def read_config_contract(root: Path, commit: str) -> dict | None:
     config_root = "config/app"
     schema_raw = read_git_file(root, commit, f"{config_root}/schema.yaml")
     if schema_raw is None:
+        proc = subprocess.run(
+            ["git", "-C", str(root), "ls-tree", "-r", "--name-only", commit, "--", config_root],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        if proc.returncode != 0:
+            fail(f"检查配置契约目录失败: {proc.stderr.strip()}")
+        if proc.stdout.strip():
+            fail(f"{config_root} 存在但缺少 schema.yaml")
         return None
     schema = parse_config_map(schema_raw, f"{config_root}/schema.yaml")
     if schema.get("schemaVersion") != 1:
@@ -346,6 +356,28 @@ def lookup_tark(repository: str, version: str, token: str) -> str | None:
     return f"CUHKSZ-ITSO-Dev/Tark#{match.group(1)}"
 
 
+def validate_manifest(manifest: dict) -> None:
+    if "features" in manifest:
+        fail("release-manifest.json 不得包含 features")
+    config = manifest.get("config")
+    if config is None:
+        return
+    if not isinstance(config, dict):
+        fail("release-manifest.json 的 config 必须是对象")
+    for key in ("schema", "defaults", "environments", "sha256"):
+        if key not in config:
+            fail(f"release-manifest.json 的 config 缺少 {key}")
+    if not isinstance(config.get("schema"), dict):
+        fail("release-manifest.json 的 config.schema 必须是对象")
+    if not isinstance(config.get("defaults"), dict):
+        fail("release-manifest.json 的 config.defaults 必须是对象")
+    environments = config.get("environments")
+    if not isinstance(environments, dict) or set(environments) != {"dev", "uat", "prod"}:
+        fail("release-manifest.json 的 config.environments 必须包含 dev/uat/prod")
+    if not re.fullmatch(r"[0-9a-f]{64}", str(config.get("sha256", ""))):
+        fail("release-manifest.json 的 config.sha256 非法")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", default=os.environ.get("OUTPUT", "release-manifest.json"))
@@ -401,6 +433,7 @@ def main() -> None:
     config = read_config_contract(Path(args.repo_root), commit)
     if config is not None:
         manifest["config"] = config
+    validate_manifest(manifest)
     output = Path(args.output)
     output.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"已生成 {output}")

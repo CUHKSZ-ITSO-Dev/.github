@@ -29,6 +29,7 @@
 | 路径 | 用途 | 当前调用方 |
 | --- | --- | --- |
 | `actions/ci-policy/action.yml` | 从可信配置读取集中检查参数；已登记仓库的旧调用参数不覆盖集中配置。 | 共享检查工作流内部使用 |
+| `actions/release-lifecycle/action.yml` | 校验 Release 必须为 draft、校验 draft 上 `release-manifest.json` asset 存在，并在校验通过后发布 draft Release。 | `release-service.yml`、`release-uniauth.yml` |
 | `.github/workflows/pr-check.yml` | 统一检查 commit 数量、Commit Message 和迁移文件。 | `Chat`、`open-platform`、`UI`、`UniAuth`、`ModelRouter`、`docparse` |
 | `.github/workflows/stale-pr.yml` | 统一标记和关闭不活跃 PR，并维护 `stale` / `no-stale` 标签说明。 | `Chat`、`open-platform`、`UI`、`UniAuth`、`ModelRouter` |
 | `.github/workflows/golangci-lint.yml` | 统一 Go 静态检查，支持 LFS、CGO、子目录模块和 glob 变更过滤。 | `Chat`、`open-platform`、`UniAuth`、`Gateway`、`ModelRouter` |
@@ -48,6 +49,25 @@
 | `.github/workflows/frontend-docker-build-push.yml` | 统一前端构建后再构建 Docker 镜像的流程，用于 Dockerfile 依赖预构建静态目录的项目；支持按需生成同源 `version-data.json`，字段包含版本、完整提交 SHA、提交链接、构建时间、拉取请求和拉取请求链接。版本页状态由 Gateway 聚合时统一判断。 | `UniAuth` |
 
 调用仓库只保留触发入口、共享工作流引用和多配置必需的 `check-profile` 等少量参数；公共检查逻辑、工具版本、检查命令和集中配置集中在这里维护。发布、部署、制品构建的通用机械步骤可以复用本仓库工作流；具体部署仓库、环境路径、集群字段、对象存储端点、Secret 名称映射和内部架构说明仍由各调用仓库自行维护。
+
+## Release 发布流程（immutable releases）
+
+仓库启用了 immutable releases：Release 一旦 published，asset 不可再新增或修改。发布统一走 draft 流程：
+
+1. 发版账号准备 SemVer tag（`vX.Y.Z` 或 `-rc.N`，不移动历史 tag），通过业务仓库唯一入口
+   `.github/workflows/ci.yml` 的 `workflow_dispatch`（`release_tag=<tag>`；带 `operation` 输入的入口选
+   `operation=release`）触发发布。调用仓库的 release job 必须授予 `contents: write`
+   （draft 校验、上传 manifest、发布 draft 都需要）。
+2. 共享 `release-service.yml` 或 `release-uniauth.yml` 在 Release 不存在时创建 draft Release（使用 GitHub
+   自动生成 Release notes，`--verify-tag` 要求 tag 已存在）；已有 draft 时直接使用；已 published 的 Release
+   明确失败，不创建也不覆盖。
+3. 共享 workflow 校验 Release 必须为 draft 且 notes 非空，构建镜像并生成 `release-manifest.json`，
+   把 manifest 上传到该 draft Release，校验 asset 存在后再执行 `gh release edit --draft=false`
+   发布 draft。构建、上传或校验失败时 Release 保持 draft，不会留下已发布但缺少 manifest 的 Release。
+4. `workflow_dispatch` 手动补构建只允许作用于 draft Release。Release 已 published 时明确失败：
+   已有 manifest 时拒绝覆盖；缺少 manifest 时提示不可变限制并给出走新 tag draft 流程的操作方式。
+5. 带 `config/app` 的服务，`release-manifest.json` 包含镜像 digest、commit、迁移清单和配置快照
+   （schema/defaults/environments/sha256），禁止包含 `features`；配置快照只来自固定提交的 `config/app`。
 
 ## 权限消费清单
 
