@@ -100,6 +100,10 @@ on:
         required: false
         type: boolean
         default: false
+    outputs:
+      digest:
+        description: 构建镜像 digest
+        value: ${{ jobs.build.outputs.digest }}
 
 permissions:
   contents: read
@@ -109,6 +113,8 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     steps:
       - name: 判断构建检查范围
         id: scope
@@ -251,6 +257,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Build and push Docker image
+        id: build
         if: steps.scope.outputs.run != 'false'
         uses: docker/build-push-action@v7.4.0
         with:
