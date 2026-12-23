@@ -82,10 +82,13 @@ jobs:
         files = self.write("files.json", json.dumps([str(path)]))
         env = dict(os.environ, FILES_JSON=str(files), GITHUB_REPOSITORY="CUHKSZ-ITSO-Dev/Chat")
         old = {key: os.environ.get(key) for key in ("FILES_JSON", "GITHUB_REPOSITORY")}
+        old_cwd = os.getcwd()
         os.environ.update(env)
+        os.chdir(self.root)
         try:
             self.assertNotEqual(policy.main(), 0)
         finally:
+            os.chdir(old_cwd)
             for key, value in old.items():
                 if value is None:
                     os.environ.pop(key, None)

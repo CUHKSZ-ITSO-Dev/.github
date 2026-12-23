@@ -42,11 +42,21 @@ def main() -> int:
     if repo == "CUHKSZ-ITSO-Dev/.github":
         return 0
     errors = []
+    seen: set[Path] = set()
+    candidates = []
+    workflows_dir = Path(".github/workflows")
+    if workflows_dir.is_dir():
+        candidates.extend(sorted(p for p in workflows_dir.iterdir() if p.is_file() and p.suffix in {".yml", ".yaml"}))
     for path_str in paths:
         path = Path(path_str)
-        rel = path.as_posix()
-        if path.exists() and (rel.startswith(".github/workflows/") or "/.github/workflows/" in rel):
-            errors.extend(validate(path, repo))
+        if path.exists() and (path.as_posix().startswith(".github/workflows/") or "/.github/workflows/" in path.as_posix()):
+            candidates.append(path)
+    for path in candidates:
+        resolved = path.resolve()
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        errors.extend(validate(path, repo))
     if errors:
         print("\n".join(f"::error::{error}" for error in errors), file=sys.stderr)
         return 1

@@ -58,6 +58,9 @@ jobs:
   backend:
     name: 构建后端镜像
     needs: prepare
+    permissions:
+      contents: read
+      packages: write
     uses: CUHKSZ-ITSO-Dev/.github/.github/workflows/docker-build-push.yml@main
     with:
       image-name: ghcr.io/cuhksz-itso-dev/uniauth-gf
@@ -75,6 +78,9 @@ jobs:
   admin:
     name: 构建前端镜像
     needs: prepare
+    permissions:
+      contents: read
+      packages: write
     uses: CUHKSZ-ITSO-Dev/.github/.github/workflows/frontend-docker-build-push.yml@main
     with:
       image-name: ghcr.io/cuhksz-itso-dev/uniauth-admin
@@ -100,6 +106,9 @@ jobs:
   ittools:
     name: 构建同步任务镜像
     needs: prepare
+    permissions:
+      contents: read
+      packages: write
     uses: CUHKSZ-ITSO-Dev/.github/.github/workflows/docker-build-push.yml@main
     with:
       image-name: ghcr.io/cuhksz-itso-dev/ittools-sync
