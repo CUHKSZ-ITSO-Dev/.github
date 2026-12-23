@@ -91,6 +91,10 @@ on:
         required: false
         type: string
         default: dist
+    outputs:
+      digest:
+        description: 构建镜像 digest
+        value: ${{ jobs.build.outputs.digest }}
 
 permissions:
   contents: read
@@ -100,6 +104,8 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7.0.1
@@ -204,6 +210,7 @@ jobs:
           METADATA_LABELS: ${{ inputs.metadata-labels }}
           IMAGE_TITLE: ${{ inputs.image-title }}
           IMAGE_DESCRIPTION: ${{ inputs.image-description }}
+          REVISION: ${{ inputs.checkout-ref || github.sha }}
         run: |
           set -euo pipefail
           {
@@ -212,10 +219,11 @@ jobs:
               printf '%s\n' "$METADATA_LABELS"
             fi
             if [ -n "$IMAGE_DESCRIPTION" ]; then
-              echo "org.opencontainers.image.description=${IMAGE_DESCRIPTION}"
+              description=$(printf '%s' "$IMAGE_DESCRIPTION" | sed "s/{{sha}}/${REVISION}/g")
+              echo "org.opencontainers.image.description=${description}"
             fi
             echo "org.opencontainers.image.created={{commit_date 'YYYY-MM-DDTHH:mm:ss.SSS[Z]'}}"
-            echo "org.opencontainers.image.revision={{sha}}"
+            echo "org.opencontainers.image.revision=${REVISION}"
             echo "org.opencontainers.image.version=${VERSION_TAG}"
             if [ -n "$IMAGE_TITLE" ]; then
               echo "org.opencontainers.image.title=${IMAGE_TITLE}"
@@ -240,11 +248,12 @@ jobs:
           images: ${{ inputs.image-name }}
           tags: |
             type=raw,value=${{ inputs.version-tag }}
-            type=semver,pattern=v{{major}},enable=${{ github.event_name == 'push' }}
-            type=semver,pattern=v{{major}}.{{minor}},enable=${{ github.event_name == 'push' }}
+            type=semver,pattern=v{{major}},enable=${{ github.event_name == 'push' || github.event_name == 'release' }}
+            type=semver,pattern=v{{major}}.{{minor}},enable=${{ github.event_name == 'push' || github.event_name == 'release' }}
           labels: ${{ steps.plan.outputs.labels }}
 
       - name: Build and push Docker image
+        id: build
         uses: docker/build-push-action@v7.4.0
         with:
           context: ${{ inputs.context }}

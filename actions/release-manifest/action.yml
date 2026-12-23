@@ -1,0 +1,47 @@
+name: 生成发布清单
+description: 生成包含镜像 digest、迁移文件和发布元数据的 release-manifest.json
+
+inputs:
+  service:
+    description: delivery-services.json 中的服务标识
+    required: true
+  version:
+    description: GitHub Release 的 SemVer 标签
+    required: true
+  commit:
+    description: Release 对应的完整提交 SHA
+    required: true
+  images-json:
+    description: 镜像映射 JSON（repository、tag、digest）
+    required: true
+  migration-directory:
+    description: 迁移文件所在目录
+    required: true
+  rollback-version:
+    description: 回滚版本标签；留空时查询上一正式 Release
+    required: false
+    default: ""
+  tark-requirement:
+    description: Tark 需求标识；留空时从 Release 正文提取
+    required: false
+    default: ""
+  output:
+    description: 输出文件路径
+    required: false
+    default: release-manifest.json
+
+runs:
+  using: composite
+  steps:
+    - name: 生成 release-manifest.json
+      shell: bash
+      env:
+        SERVICE: ${{ inputs.service }}
+        VERSION: ${{ inputs.version }}
+        COMMIT: ${{ inputs.commit }}
+        IMAGES_JSON: ${{ inputs.images-json }}
+        MIGRATION_DIRECTORY: ${{ inputs.migration-directory }}
+        ROLLBACK_VERSION: ${{ inputs.rollback-version }}
+        TARK_REQUIREMENT: ${{ inputs.tark-requirement }}
+        OUTPUT: ${{ inputs.output }}
+      run: python3 "$GITHUB_ACTION_PATH/generate.py" --output "$OUTPUT"
