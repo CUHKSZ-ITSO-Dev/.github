@@ -89,10 +89,15 @@ jobs:
             echo "::error::Release 标签格式无效：$tag"
             exit 1
           fi
-          info="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,body)"
+          info="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,body,assets)"
           body="$(printf '%s' "$info" | jq -r '.body // ""')"
           if [ -z "$body" ]; then
             echo "::error::Release notes 不能为空，请使用 GitHub 自动生成发布说明"
+            exit 1
+          fi
+          assets="$(printf '%s' "$info" | jq -r '.assets[]?.name')"
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && printf '%s\n' "$assets" | grep -qx 'release-manifest.json'; then
+            echo "::error::Release $tag 已存在 release-manifest.json，拒绝异常补构建覆盖已发布清单"
             exit 1
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
