@@ -159,7 +159,13 @@ jobs:
         run: |
           set -euo pipefail
           entry="$(jq -c --argjson i "$INDEX" '.include[] | select(.index == $i)' <<< "$MATRIX")"
-          echo "command=$(jq -r '.command // ""' <<< "$entry")" >> "$GITHUB_OUTPUT"
+          # command 是多行脚本（lint / i18n / vitest related 同片），GITHUB_OUTPUT
+          # 多行值必须用分隔符写入，否则第二行起被当作非法格式直接失败。
+          {
+            echo 'command<<__SHARD_COMMAND__'
+            jq -r '.command // ""' <<< "$entry"
+            echo '__SHARD_COMMAND__'
+          } >> "$GITHUB_OUTPUT"
 
       - name: 读取统一 CI 配置
         id: policy
