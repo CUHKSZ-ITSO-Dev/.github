@@ -1,0 +1,58 @@
+name: Docker 镜像构建（路径过滤）
+
+on:
+  workflow_call:
+    inputs:
+      changed-paths:
+        required: true
+        type: string
+      image-name:
+        required: true
+        type: string
+      context:
+        required: true
+        type: string
+      dockerfile:
+        required: true
+        type: string
+      metadata-tags:
+        required: false
+        type: string
+        default: ""
+      image-title:
+        required: false
+        type: string
+        default: ""
+      image-description:
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  pull-requests: read
+  packages: write
+
+jobs:
+  scope:
+    runs-on: ubuntu-slim
+    outputs:
+      run: ${{ steps.scope.outputs.run }}
+    steps:
+      - id: scope
+        uses: CUHKSZ-ITSO-Dev/.github/actions/ci-scope@main
+        with:
+          changed-paths: ${{ inputs.changed-paths }}
+          skip-draft-pr: "false"
+
+  build:
+    needs: scope
+    if: needs.scope.outputs.run == 'true'
+    uses: CUHKSZ-ITSO-Dev/.github/.github/workflows/docker-build-push.yml@main
+    with:
+      image-name: ${{ inputs.image-name }}
+      context: ${{ inputs.context }}
+      dockerfile: ${{ inputs.dockerfile }}
+      metadata-tags: ${{ inputs.metadata-tags }}
+      image-title: ${{ inputs.image-title }}
+      image-description: ${{ inputs.image-description }}

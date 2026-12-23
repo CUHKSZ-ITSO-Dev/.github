@@ -31,7 +31,7 @@ jobs:
     name: Check
     uses: CUHKSZ-ITSO-Dev/.github/.github/workflows/pr-check.yml@main
 """)
-        self.assertEqual(policy.validate(path, "CUHKSZ-ITSO-Dev/Chat", {}), [])
+        self.assertEqual(policy.validate(path, "CUHKSZ-ITSO-Dev/Chat"), [])
 
     def test_inline_run_in_new_workflow_is_rejected(self):
         path = self.write(".github/workflows/new.yml", """\
@@ -43,9 +43,10 @@ jobs:
     steps:
       - run: echo hi
 """)
-        errors = policy.validate(path, "CUHKSZ-ITSO-Dev/Chat", {})
+        errors = policy.validate(path, "CUHKSZ-ITSO-Dev/Chat")
         self.assertTrue(any("steps/run/shell" in e for e in errors))
         self.assertTrue(any("共享工作流" in e for e in errors))
+        self.assertTrue(any("唯一入口" in e for e in errors))
 
     def test_direct_external_action_is_rejected(self):
         path = self.write(".github/workflows/new.yml", """\
@@ -55,26 +56,19 @@ jobs:
   check:
     uses: actions/checkout@v7.0.1
 """)
-        errors = policy.validate(path, "CUHKSZ-ITSO-Dev/Chat", {})
+        errors = policy.validate(path, "CUHKSZ-ITSO-Dev/Chat")
         self.assertTrue(any("只允许 uses" in e for e in errors))
 
-    def test_legacy_inline_exception_is_allowed(self):
+    def test_secondary_workflow_file_is_rejected(self):
         path = self.write(".github/workflows/release.yml", """\
 name: Release
 on: release
 jobs:
   release:
-    steps:
-      - run: echo legacy
+    uses: CUHKSZ-ITSO-Dev/.github/.github/workflows/release-service.yml@main
 """)
-        old_cwd = os.getcwd()
-        os.chdir(self.root)
-        try:
-            self.assertEqual(policy.validate(Path(".github/workflows/release.yml"), "CUHKSZ-ITSO-Dev/UniAuth", {
-                "CUHKSZ-ITSO-Dev/UniAuth": [".github/workflows/release.yml"],
-            }), [])
-        finally:
-            os.chdir(old_cwd)
+        errors = policy.validate(path, "CUHKSZ-ITSO-Dev/Chat")
+        self.assertTrue(any("唯一入口" in e for e in errors))
 
     def test_cli_rejects_changed_workflow(self):
         path = self.write(".github/workflows/bad.yml", """\

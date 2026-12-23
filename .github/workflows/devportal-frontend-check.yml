@@ -1,0 +1,67 @@
+name: DevPortal 前端检查
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  scope:
+    runs-on: ubuntu-slim
+    outputs:
+      run: ${{ steps.scope.outputs.run }}
+    steps:
+      - id: scope
+        uses: CUHKSZ-ITSO-Dev/.github/actions/ci-scope@main
+        with:
+          changed-paths: |
+            web/**
+            cmd/**
+            ops/**
+            scripts/internal/quality/**
+            *.go
+            go.mod
+            go.sum
+            package.json
+            pnpm-lock.yaml
+            pnpm-workspace.yaml
+            Dockerfile
+            Dockerfile.maintenance
+            .dockerignore
+            docs/架构/**
+            shared-ui/**
+            tests/ui/**
+            docs/规范/**
+            docs/维护手册.md
+            AGENTS.md
+            .github/workflows/ci.yml
+          skip-draft-pr: "false"
+
+  check:
+    needs: scope
+    if: needs.scope.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: "web"
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6.1.1
+        with:
+          package_json_file: "web/package.json"
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: "web/pnpm-lock.yaml"
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium firefox
+      - run: pnpm run check

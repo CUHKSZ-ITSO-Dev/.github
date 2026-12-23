@@ -19,9 +19,14 @@ on:
         required: false
         type: string
         default: "go.sum"
+      changed-paths:
+        required: false
+        type: string
+        default: "**/*"
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   seed:
@@ -29,17 +34,27 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: 识别检查范围
+        id: scope
+        uses: CUHKSZ-ITSO-Dev/.github/actions/ci-scope@main
+        with:
+          changed-paths: ${{ inputs.changed-paths }}
+          skip-draft-pr: "false"
+
       - name: Checkout
+        if: steps.scope.outputs.run == 'true'
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
       - name: 安装 Go
+        if: steps.scope.outputs.run == 'true'
         uses: actions/setup-go@v7.1.0
         with:
           go-version-file: ${{ inputs.go-version-file }}
           cache-dependency-path: ${{ inputs.cache-dependency-path }}
 
       - name: 空库 migrate → seed → 再 seed
+        if: steps.scope.outputs.run == 'true'
         working-directory: ${{ inputs.working-directory }}
         run: ${{ inputs.script }}

@@ -1,0 +1,71 @@
+name: 记录 UAT 验收
+
+on:
+  workflow_call:
+    inputs:
+      uat_pr:
+        description: "已合并的 UAT 发布 PR 编号"
+        required: true
+        type: string
+      service:
+        description: "delivery-services.json 中的服务"
+        required: true
+        type: string
+      release_tag:
+        description: "Release 标签"
+        required: true
+        type: string
+      tester:
+        description: "验收人"
+        required: true
+        type: string
+      items:
+        description: "验收项 JSON 数组"
+        required: true
+        type: string
+      scope:
+        description: "验收范围确认结论"
+        required: true
+        type: string
+      cleanup:
+        description: "临时 Key、测试数据清理结果"
+        required: true
+        type: string
+
+jobs:
+  record:
+    name: 写入 UAT 验收记录
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - name: 检出 Cluster main
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: 校验并记录验收
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          UAT_PR: ${{ inputs.uat_pr }}
+          SERVICE: ${{ inputs.service }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          TESTER: ${{ inputs.tester }}
+          ITEMS: ${{ inputs.items }}
+          SCOPE: ${{ inputs.scope }}
+          CLEANUP: ${{ inputs.cleanup }}
+        run: |
+          set -euo pipefail
+          python3 scripts/record_uat_acceptance.py \
+            --uat-pr "$UAT_PR" \
+            --service "$SERVICE" \
+            --release-tag "$RELEASE_TAG" \
+            --tester "$TESTER" \
+            --items "$ITEMS" \
+            --scope "$SCOPE" \
+            --cleanup "$CLEANUP"

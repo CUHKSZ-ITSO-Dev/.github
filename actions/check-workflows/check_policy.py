@@ -16,12 +16,12 @@ INLINE_PATTERNS = (
 SHARED_WORKFLOW = "CUHKSZ-ITSO-Dev/.github/.github/workflows/"
 
 
-def validate(path: Path, repo: str, allowed: dict[str, list[str]]) -> list[str]:
+def validate(path: Path, repo: str) -> list[str]:
     rel = path.as_posix()
-    if rel in allowed.get(repo, []):
-        return []
     text = path.read_text(encoding="utf-8", errors="ignore")
     errors = []
+    if not (rel == ".github/workflows/ci.yml" or rel.endswith("/.github/workflows/ci.yml")):
+        errors.append(f"{rel}: 业务仓库只能保留唯一入口 .github/workflows/ci.yml")
     if any(pattern.search(text) for pattern in INLINE_PATTERNS):
         errors.append(f"{rel}: 业务仓库工作流不得包含 steps/run/shell；请把逻辑迁入 .github 共享工作流")
     for match in re.finditer(r'^\s*uses\s*:\s*(\S+)', text, re.M):
@@ -41,12 +41,12 @@ def main() -> int:
     repo = os.environ.get("GITHUB_REPOSITORY", "")
     if repo == "CUHKSZ-ITSO-Dev/.github":
         return 0
-    allowed = json.loads(Path(__file__).with_name("legacy-inline-workflows.json").read_text(encoding="utf-8"))
     errors = []
     for path_str in paths:
         path = Path(path_str)
-        if path.exists():
-            errors.extend(validate(path, repo, allowed))
+        rel = path.as_posix()
+        if path.exists() and (rel.startswith(".github/workflows/") or "/.github/workflows/" in rel):
+            errors.extend(validate(path, repo))
     if errors:
         print("\n".join(f"::error::{error}" for error in errors), file=sys.stderr)
         return 1

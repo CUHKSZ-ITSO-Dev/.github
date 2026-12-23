@@ -1,0 +1,76 @@
+name: DevPortal CLI 发布
+
+on:
+  workflow_call:
+    inputs:
+      skip_checks:
+        description: "跳过发布前检查（依赖安装、静态检查、测试、打包演练）"
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      NPM_TOKEN:
+        required: true
+
+jobs:
+  release:
+    name: 发布 @cuhksz-itso-dev/dev
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: write
+      id-token: write
+      packages: read
+    defaults:
+      run:
+        working-directory: cli
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+          registry-url: https://registry.npmjs.org
+
+      - name: 安装 git-crypt
+        run: sudo apt-get update && sudo apt-get install -y git-crypt
+
+      - name: 发布前检查
+        if: ${{ !inputs.skip_checks }}
+        run: |
+          npm ci
+          npm run check
+          npm test
+          npm run package:dry-run
+
+      - name: 计算发布计划
+        id: plan
+        run: |
+          plan="$(node scripts/release-plan.mjs)"
+          echo "发布计划: $plan"
+          echo "action=$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).action)' "$plan")" >> "$GITHUB_OUTPUT"
+          echo "version=$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).version ?? "")' "$plan")" >> "$GITHUB_OUTPUT"
+
+      - name: 发布到 npm
+        if: steps.plan.outputs.action == 'publish'
+        run: npm publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_CONFIG_PROVENANCE: true
+
+      - name: 打 tag 并推送
+        if: steps.plan.outputs.action == 'publish'
+        working-directory: .
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag "cli-v${{ steps.plan.outputs.version }}"
+          git push origin "cli-v${{ steps.plan.outputs.version }}"
+
+      - name: 汇总
+        run: |
+          echo "发布计划结果: ${{ steps.plan.outputs.action }}（版本 ${{ steps.plan.outputs.version }}）"

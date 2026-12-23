@@ -1,0 +1,97 @@
+name: 发布平台 Helm Chart
+
+on:
+  workflow_call:
+    inputs:
+      chart:
+        description: "要发布的 Chart：gpt-platform、gpt-delivery-pipeline 或 gpt-shared-ai"
+        required: true
+        type: string
+
+jobs:
+  scope:
+    runs-on: ubuntu-slim
+    outputs:
+      run: ${{ steps.scope.outputs.run }}
+    steps:
+      - id: scope
+        uses: CUHKSZ-ITSO-Dev/.github/actions/ci-scope@main
+        with:
+          changed-paths: |
+            ${{ inputs.chart }}/Chart.yaml
+          skip-draft-pr: "false"
+
+  publish:
+    name: Publish ${{ inputs.chart }} Helm Chart
+    needs: scope
+    if: needs.scope.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v5.1.0
+
+      - name: 验证交付环境隔离
+        if: inputs.chart == 'gpt-delivery-pipeline'
+        run: |
+          python -m pip install --disable-pip-version-check pyyaml
+          python scripts/check_delivery_scopes.py
+
+      - name: 验证环境发布契约
+        if: inputs.chart == 'gpt-platform'
+        run: |
+          python -m pip install --disable-pip-version-check pyyaml
+          python scripts/check_release_manifest.py
+          python scripts/check_delivery_scopes.py
+          python scripts/check_secret_catalog.py
+          python scripts/render_secret_catalog.py --check
+
+      - name: Login to GHCR
+        run: |
+          printf '%s' "${{ github.token }}" | helm registry login ghcr.io \
+            -u "${{ github.repository_owner }}" \
+            --password-stdin
+
+      - name: Package chart
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          if [ "${{ inputs.chart }}" = "gpt-platform" ]; then
+            bash scripts/package_gpt_platform_env_charts.sh --output-dir dist
+          elif [ "${{ inputs.chart }}" = "gpt-delivery-pipeline" ]; then
+            helm lint gpt-delivery-pipeline
+            helm package gpt-delivery-pipeline --destination dist
+          else
+            helm package gpt-shared-ai --destination dist
+          fi
+
+      - name: Push chart
+        run: |
+          set -euo pipefail
+          owner_lc="$(printf '%s' "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          for package in dist/*.tgz; do
+            helm push "${package}" "oci://ghcr.io/${owner_lc}/charts"
+          done
+
+      - name: 创建 Chart GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHART: ${{ inputs.chart }}
+        run: |
+          set -euo pipefail
+          version=$(awk '$1 == "version:" {print $2; exit}' "${CHART}/Chart.yaml")
+          tag="${CHART}-v${version}"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag 已存在，跳过创建"
+          else
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "${CHART} ${version}" \
+              --notes "平台 Chart ${CHART} ${version} 已发布到 ghcr.io/cuhksz-itso-dev/charts。"
+          fi

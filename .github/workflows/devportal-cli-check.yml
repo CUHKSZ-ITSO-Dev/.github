@@ -1,0 +1,95 @@
+name: DevPortal CLI 检查
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  scope:
+    runs-on: ubuntu-slim
+    outputs:
+      run: ${{ steps.scope.outputs.run }}
+    steps:
+      - id: scope
+        uses: CUHKSZ-ITSO-Dev/.github/actions/ci-scope@main
+        with:
+          changed-paths: |
+            cli/**
+            .github/workflows/ci.yml
+          skip-draft-pr: "false"
+
+  check:
+    name: 跨平台检查（${{ matrix.os }}）
+    needs: scope
+    if: needs.scope.outputs.run == 'true'
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: cli
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15-intel, macos-latest, windows-latest, windows-11-arm]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: 安装 git-crypt（Ubuntu）
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y git-crypt
+
+      - name: 安装 git-crypt（macOS）
+        if: runner.os == 'macOS'
+        run: brew install git-crypt
+
+      - name: 安装 git-crypt（Windows）
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:RUNNER_TEMP "git-crypt.exe"
+          Invoke-WebRequest -Uri "https://github.com/AGWA/git-crypt/releases/download/0.7.0/git-crypt-0.7.0-x86_64.exe" -OutFile $exe
+          $hash = (Get-FileHash -Path $exe -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne "8c54a3b583cd4fc1483c952480116a9c86f771b02d4403fc6d3627b26cf146e2") {
+            throw "git-crypt SHA256 校验失败: $hash"
+          }
+          Add-Content -Path $env:GITHUB_PATH -Value $env:RUNNER_TEMP
+          Add-Content -Path $env:GITHUB_PATH -Value "C:\Program Files\Git\usr\bin"
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 静态检查
+        run: npm run check
+
+      - name: 单元测试
+        run: node --test test/chat-platform.test.mjs test/automation.test.mjs test/command-output.test.mjs test/platform.test.mjs test/settings.test.mjs test/dependencies.test.mjs test/progress.test.mjs test/prompts.test.mjs test/cli.test.mjs test/runtime.test.mjs test/state.test.mjs test/update.test.mjs
+
+      - name: 跨平台加密往返测试
+        run: node --test test/cross-platform-crypto.test.mjs
+
+      - name: 校验 commands.json 与命令树同步
+        if: runner.os != 'Windows'
+        run: |
+          node scripts/generate-command-reference.mjs > "$RUNNER_TEMP/commands.generated.json"
+          git diff --no-index --ignore-cr-at-eol -- docs/commands.json "$RUNNER_TEMP/commands.generated.json"
+
+      - name: 校验 commands.json 与命令树同步（Windows）
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          node scripts/generate-command-reference.mjs > "$env:RUNNER_TEMP/commands.generated.json"
+          git diff --no-index --ignore-cr-at-eol -- docs/commands.json "$env:RUNNER_TEMP/commands.generated.json"
+
+      - name: 完整测试
+        if: runner.os != 'Windows'
+        run: npm test

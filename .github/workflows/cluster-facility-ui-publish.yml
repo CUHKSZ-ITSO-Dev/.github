@@ -1,0 +1,101 @@
+name: 发布 facility UI 镜像
+
+on:
+  workflow_call:
+    inputs:
+      facility:
+        description: "要发布的 facility：all、argocd、kargo 或 rollouts"
+        required: false
+        type: string
+        default: all
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        facility: ${{ fromJSON(inputs.facility == 'all' && '["argocd","kargo","rollouts"]' || format('["{0}"]', inputs.facility)) }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare pinned upstream source
+        env:
+          FACILITY: ${{ matrix.facility }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          pin = json.loads(Path('infrastructure-patches/facility-ui/sources.json').read_text())[os.environ['FACILITY']]
+          subprocess.run(['git', 'init', 'upstream'], check=True)
+          subprocess.run(['git', '-C', 'upstream', 'fetch', '--depth=1', 'https://github.com/' + pin['repository'] + '.git', pin['commit']], check=True)
+          subprocess.run(['git', '-C', 'upstream', 'checkout', '--detach', 'FETCH_HEAD'], check=True)
+          PY
+          npm install --global corepack@0.34.6
+      - name: Test and build patched server
+        env:
+          FACILITY: ${{ matrix.facility }}
+          GOMAXPROCS: '2'
+        run: python3 infrastructure-patches/facility-ui/build.py "$FACILITY" upstream "image/$FACILITY"
+      - name: Assemble image from pinned base
+        env:
+          FACILITY: ${{ matrix.facility }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          name = os.environ['FACILITY']
+          pin = json.loads(Path('infrastructure-patches/facility-ui/sources.json').read_text())[name]
+          image = 'ghcr.io/' + os.environ['GITHUB_REPOSITORY_OWNER'].lower() + '/' + name + '-ui:' + pin['version'] + '-' + os.environ['GITHUB_SHA']
+          Path('image/Dockerfile').write_text('FROM ' + pin['baseImage'] + '\nCOPY --chmod=0755 --chown=0:0 ' + name + ' ' + pin.get('binaryPath', '/usr/local/bin/' + name) + '\n')
+          with open(os.environ['GITHUB_ENV'], 'a') as env:
+              env.write('FACILITY_IMAGE=' + image + '\n')
+          PY
+      - name: Build facility image
+        run: |
+          docker build --platform linux/amd64 \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$FACILITY_IMAGE" image
+      - name: Verify Argo CD runtime version
+        if: matrix.facility == 'argocd'
+        run: |
+          python3 - <<'PYCODE'
+          import json, os, subprocess
+          from pathlib import Path
+          pin = json.loads(Path('infrastructure-patches/facility-ui/sources.json').read_text())['argocd']
+          actual = subprocess.check_output(['docker', 'run', '--rm', '--entrypoint', '/usr/local/bin/argocd', os.environ['FACILITY_IMAGE'], 'version', '--client', '--short'], text=True).strip()
+          expected = 'argocd: ' + pin['version'] + '+' + pin['commit'][:7] + '.dirty'
+          if actual != expected:
+              raise SystemExit('Unexpected runtime version: ' + actual)
+          print(actual)
+          PYCODE
+      - name: Verify Rollouts runtime version
+        if: matrix.facility == 'rollouts'
+        run: |
+          python3 - <<'PYCODE'
+          import json, os, subprocess
+          from pathlib import Path
+          pin = json.loads(Path('infrastructure-patches/facility-ui/sources.json').read_text())['rollouts']
+          actual = subprocess.check_output(['docker', 'run', '--rm', '--entrypoint', '/bin/kubectl-argo-rollouts', os.environ['FACILITY_IMAGE'], 'version', '--short'], text=True).strip()
+          expected = 'kubectl-argo-rollouts: ' + pin['version'] + '+' + pin['commit'][:7] + '.dirty'
+          if actual != expected:
+              raise SystemExit('Unexpected runtime version: ' + actual)
+          print(actual)
+          PYCODE
+      - name: Publish with repository package permission
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_REPOSITORY_OWNER" --password-stdin
+          if docker manifest inspect "$FACILITY_IMAGE" >/dev/null 2>&1; then
+            echo 'Refusing to overwrite an existing image tag' >&2
+            exit 1
+          fi
+          docker push "$FACILITY_IMAGE"
+          docker buildx imagetools inspect "$FACILITY_IMAGE"

@@ -1,0 +1,61 @@
+name: Docker 时间版本发布（路径过滤）
+
+on:
+  workflow_call:
+    inputs:
+      changed-paths:
+        required: true
+        type: string
+      image-name:
+        required: true
+        type: string
+      context:
+        required: false
+        type: string
+        default: "."
+      dockerfile:
+        required: false
+        type: string
+        default: "Dockerfile"
+      cleanup-package:
+        required: false
+        type: string
+        default: ""
+      cleanup-keep-count:
+        required: false
+        type: number
+        default: 5
+      latest-tag:
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  pull-requests: read
+  packages: write
+
+jobs:
+  scope:
+    runs-on: ubuntu-slim
+    outputs:
+      run: ${{ steps.scope.outputs.run }}
+    steps:
+      - id: scope
+        uses: CUHKSZ-ITSO-Dev/.github/actions/ci-scope@main
+        with:
+          changed-paths: ${{ inputs.changed-paths }}
+          skip-draft-pr: "false"
+
+  package:
+    needs: scope
+    if: needs.scope.outputs.run == 'true'
+    uses: CUHKSZ-ITSO-Dev/.github/.github/workflows/docker-package-by-time.yml@main
+    with:
+      image-name: ${{ inputs.image-name }}
+      context: ${{ inputs.context }}
+      dockerfile: ${{ inputs.dockerfile }}
+      cleanup-package: ${{ inputs.cleanup-package }}
+      cleanup-keep-count: ${{ inputs.cleanup-keep-count }}
+      latest-tag: ${{ inputs.latest-tag }}
+    secrets: inherit

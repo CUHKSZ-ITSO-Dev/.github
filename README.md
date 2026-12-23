@@ -58,9 +58,9 @@
 - 消费仓库不再新增独立权限清单工作流；共享 `pr-check.yml` 按 `actions/permission-manifest/repositories.json`
   中的集中登记自动匹配仓库与服务。`Chat`、`UI`、`UniAuth`、`open-platform`、`Doubao-Speech-Service`、`Gateway`
   各自只维护根目录清单，不维护 CI 逻辑。
-- 业务仓库工作流只允许作为共享 `CUHKSZ-ITSO-Dev/.github/.github/workflows/` 的薄封装；`check-workflows`
-  拒绝对新增工作流直接写 `steps`/`run`/`shell` 或引用外部动作。存量内联工作流登记在
-  `actions/check-workflows/legacy-inline-workflows.json`，迁移后逐项删除。
+- 业务仓库只保留唯一入口 `.github/workflows/ci.yml`，入口只能调用共享
+  `CUHKSZ-ITSO-Dev/.github/.github/workflows/` workflow，不得写 `steps`/`run`/`shell` 或引用外部动作；
+  `check-workflows` 对违反单一入口或内联逻辑的改动直接拒绝。
 - 源码中的能力常量、权限调用点、`FEATURE_IDS` 与 UniAuth 权限目录是自动提取来源；常量经跨文件解析，
   注释、测试目录与生成的文件目录不进入证据。
 - `Gateway` 的代理服务名来自运行配置，源码只能确定固定入口；`proxy_host_map` 中的服务名维护在
