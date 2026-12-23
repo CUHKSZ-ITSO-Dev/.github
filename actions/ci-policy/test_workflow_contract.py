@@ -42,6 +42,19 @@ class WorkflowContractTest(unittest.TestCase):
         cancelled = cancelled.replace('&&', ' and ').replace('||', ' or ')
         self.assertFalse(eval(cancelled, {'__builtins__': {}}, {}))
 
+    def test_release_workflows_verify_draft_manifest_before_publish(self):
+        for name in ('release-service.yml', 'release-uniauth.yml'):
+            source = (ROOT / '.github/workflows' / name).read_text()
+            check_at = source.index('mode: check')
+            upload_at = source.index('mode: upload')
+            verify_at = source.index('mode: verify-asset')
+            publish_at = source.index('mode: publish')
+            self.assertLess(check_at, upload_at)
+            self.assertLess(upload_at, verify_at)
+            self.assertLess(verify_at, publish_at)
+            self.assertNotIn('gh release upload', source)
+            self.assertNotIn('--clobber', source)
+
     def test_docker_publication_and_explicit_ref_are_not_path_filtered(self):
         source = (ROOT / '.github/workflows/docker-build-push.yml').read_text()
         self.assertIn("if: github.event_name == 'pull_request' && inputs.push == false && inputs.checkout-ref == ''", source)

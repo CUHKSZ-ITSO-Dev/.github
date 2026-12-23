@@ -14,6 +14,60 @@ INLINE_PATTERNS = (
     re.compile(r'^\s*shell\s*:', re.M),
 )
 SHARED_WORKFLOW = "CUHKSZ-ITSO-Dev/.github/.github/workflows/"
+RELEASE_WORKFLOW_REFERENCES = ("release-service.yml", "release-uniauth.yml")
+
+
+def parse_on_triggers(text: str) -> tuple[set[str], bool]:
+    lines = text.splitlines()
+    for index, line in enumerate(lines):
+        match = re.match(r'^(?:on|"on"|\'on\'):\s*(.*)$', line)
+        if not match:
+            continue
+        inline = match.group(1).split('#', 1)[0].strip()
+        if inline:
+            if inline.startswith('['):
+                items = inline.strip('[]').split(',')
+                triggers = {item.strip().strip('"\'') for item in items if item.strip()}
+                return triggers, bool(re.search(r'\btags\s*:', inline))
+            if inline.startswith('{'):
+                triggers = set(re.findall(r'(?:^|[,{\s])([A-Za-z_][\w-]*)\s*:', inline))
+                return triggers, bool(re.search(r'\btags\s*:', inline))
+            return {inline.strip('"\'')}, False
+        block = []
+        for following in lines[index + 1:]:
+            if not following.strip() or following.lstrip().startswith('#'):
+                block.append(following)
+                continue
+            if not following[0].isspace():
+                break
+            block.append(following)
+        content = [item for item in block if item.strip() and not item.lstrip().startswith('#')]
+        if not content:
+            return set(), False
+        min_indent = min(len(item) - len(item.lstrip()) for item in content)
+        triggers: set[str] = set()
+        push_tags = False
+        in_push = False
+        for item in block:
+            stripped = item.strip()
+            if not stripped or stripped.startswith('#'):
+                continue
+            indent = len(item) - len(item.lstrip())
+            if indent == min_indent:
+                key_match = re.match(r'^["\']?([A-Za-z_][\w-]*)["\']?\s*:(.*)$', stripped)
+                if key_match:
+                    key = key_match.group(1)
+                    triggers.add(key)
+                    in_push = key == 'push'
+                    if in_push and re.search(r'\btags\s*:', key_match.group(2)):
+                        push_tags = True
+                else:
+                    in_push = False
+                continue
+            if in_push and re.match(r'^tags\s*:', stripped):
+                push_tags = True
+        return triggers, push_tags
+    return set(), False
 
 
 def validate(path: Path, repo: str) -> list[str]:
@@ -30,6 +84,17 @@ def validate(path: Path, repo: str) -> list[str]:
             errors.append(f"{rel}: 只允许 uses: {SHARED_WORKFLOW} 下的共享工作流，禁止直接引用 {target}")
     if not re.search(r'^\s*uses\s*:\s*' + re.escape(SHARED_WORKFLOW), text, re.M):
         errors.append(f"{rel}: 业务仓库工作流必须调用 .github 共享工作流")
+    if any(reference in text for reference in RELEASE_WORKFLOW_REFERENCES):
+        triggers, push_tags = parse_on_triggers(text)
+        if "release" in triggers:
+            errors.append(
+                f"{rel}: 发布 workflow 不能监听 release 事件"
+                "（draft 不触发 created，published 后 asset 不可变）；请使用 workflow_dispatch"
+            )
+        if push_tags:
+            errors.append(f"{rel}: 发布 workflow 不能通过 push tags 触发；请使用 workflow_dispatch")
+        if "workflow_dispatch" not in triggers:
+            errors.append(f"{rel}: 发布 workflow 必须保留 workflow_dispatch 触发")
     return errors
 
 

@@ -70,6 +70,83 @@ jobs:
         errors = policy.validate(path, "CUHKSZ-ITSO-Dev/Chat")
         self.assertTrue(any("唯一入口" in e for e in errors))
 
+    def test_release_workflow_rejects_release_event_trigger(self):
+        path = self.write(".github/workflows/ci.yml", """\
+name: CI
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+jobs:
+  release:
+    name: 发布 Release
+    uses: CUHKSZ-ITSO-Dev/.github/.github/workflows/release-service.yml@main
+""")
+        errors = policy.validate(path, "CUHKSZ-ITSO-Dev/Chat")
+        self.assertTrue(any("workflow_dispatch" in e for e in errors))
+
+    def test_release_workflow_allows_workflow_dispatch_only(self):
+        path = self.write(".github/workflows/ci.yml", """\
+name: CI
+on:
+  workflow_dispatch:
+jobs:
+  release:
+    name: 发布 Release
+    uses: CUHKSZ-ITSO-Dev/.github/.github/workflows/release-uniauth.yml@main
+""")
+        self.assertEqual(policy.validate(path, "CUHKSZ-ITSO-Dev/UniAuth"), [])
+
+    def test_release_workflow_rejects_bare_and_flow_release_triggers(self):
+        for on_block in ("on:\n  release:\n", "on: [workflow_dispatch, release]\n", "on: {workflow_dispatch: {}, release: {}}\n"):
+            path = self.write(".github/workflows/ci.yml", "name: CI\n" + on_block + """\
+jobs:
+  release:
+    name: 发布 Release
+    uses: CUHKSZ-ITSO-Dev/.github/.github/workflows/release-service.yml@main
+""")
+            errors = policy.validate(path, "CUHKSZ-ITSO-Dev/Chat")
+            self.assertTrue(any("release 事件" in e for e in errors), on_block)
+
+    def test_release_workflow_rejects_push_tags_trigger(self):
+        path = self.write(".github/workflows/ci.yml", """\
+name: CI
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+jobs:
+  release:
+    name: 发布 Release
+    uses: CUHKSZ-ITSO-Dev/.github/.github/workflows/release-service.yml@main
+""")
+        errors = policy.validate(path, "CUHKSZ-ITSO-Dev/Chat")
+        self.assertTrue(any("push tags" in e for e in errors))
+
+    def test_release_workflow_rejects_flow_push_tags_and_quoted_release_key(self):
+        for extra in ("  push: {tags: ['v*']}\n", '  "release": {types: [published]}\n'):
+            path = self.write(".github/workflows/ci.yml", "name: CI\non:\n  workflow_dispatch:\n" + extra + """\
+jobs:
+  release:
+    name: 发布 Release
+    uses: CUHKSZ-ITSO-Dev/.github/.github/workflows/release-service.yml@main
+""")
+            errors = policy.validate(path, "CUHKSZ-ITSO-Dev/Chat")
+            self.assertTrue(any("release 事件" in e or "push tags" in e for e in errors), extra)
+
+    def test_release_workflow_requires_workflow_dispatch(self):
+        path = self.write(".github/workflows/ci.yml", """\
+name: CI
+on:
+  pull_request:
+jobs:
+  release:
+    name: 发布 Release
+    uses: CUHKSZ-ITSO-Dev/.github/.github/workflows/release-service.yml@main
+""")
+        errors = policy.validate(path, "CUHKSZ-ITSO-Dev/Chat")
+        self.assertTrue(any("workflow_dispatch" in e for e in errors))
+
     def test_cli_rejects_changed_workflow(self):
         path = self.write(".github/workflows/bad.yml", """\
 name: Bad
