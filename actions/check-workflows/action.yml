@@ -31,3 +31,10 @@ runs:
             # shellcheck/pyflakes installations differ by runner; validate Actions syntax here.
             subprocess.run(['actionlint', '-shellcheck=', '-pyflakes=', '--', *paths], check=True)
         PY
+
+    - name: 校验业务仓库工作流边界
+      shell: bash
+      env:
+        FILES_JSON: ${{ inputs.files-json }}
+        GITHUB_REPOSITORY: ${{ github.repository }}
+      run: python3 "$GITHUB_ACTION_PATH/check_policy.py"
