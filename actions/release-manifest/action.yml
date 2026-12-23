@@ -34,6 +34,10 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: 安装配置解析依赖
+      shell: bash
+      run: python3 -m pip install --user -q pyyaml
+
     - name: 生成 release-manifest.json
       shell: bash
       env:
