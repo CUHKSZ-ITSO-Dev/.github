@@ -25,6 +25,8 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+      - name: 安装发布清单配置依赖
+        run: python3 -m pip install --user -q pyyaml
       - name: 验证集中配置、资源采样与磁盘清理
         run: |
           python3 -m unittest discover -s actions/ci-scope
