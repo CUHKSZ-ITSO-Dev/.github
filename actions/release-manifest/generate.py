@@ -58,7 +58,9 @@ def normalize_images(raw: str, version: str) -> dict:
     return result
 
 
-def read_migrations(root: Path, commit: str, directory: str) -> dict:
+def read_migrations(root: Path, commit: str, directory: str) -> dict | None:
+    if not directory:
+        return None
     proc = subprocess.run(
         ["git", "-C", str(root), "ls-tree", "-r", commit, "--", directory],
         check=False,
@@ -67,8 +69,7 @@ def read_migrations(root: Path, commit: str, directory: str) -> dict:
     )
     if proc.returncode != 0:
         fail(f"读取迁移目录失败: {proc.stderr.strip()}")
-    files = {}
-    targets = []
+    entries = []
     for line in proc.stdout.splitlines():
         if not line:
             continue
@@ -78,20 +79,50 @@ def read_migrations(root: Path, commit: str, directory: str) -> dict:
         parts = meta.split()
         if len(parts) < 3 or parts[1] != "blob":
             fail(f"迁移路径不是 blob: {line}")
+        entries.append((path, parts[2]))
+
+    sql_files = {}
+    sql_targets = []
+    python_files = {}
+    python_targets = []
+    for path, blob in entries:
         name = Path(path).name
-        match = re.fullmatch(r"([0-9]{6,})_.*\.sql", name)
-        if not match:
+        sql_match = re.fullmatch(r"([0-9]{6,})_.*\.sql", name)
+        if sql_match:
+            sql_files[path] = blob
+            sql_targets.append(int(sql_match.group(1)))
             continue
-        files[path] = parts[2]
-        targets.append(int(match.group(1)))
-    if not files:
-        fail(f"迁移目录为空: {directory}")
-    if not targets:
-        fail(f"迁移目录缺少 NN_ 前缀文件: {directory}")
+        py_match = re.fullmatch(r"([0-9]+)_.*\.py", name)
+        if py_match:
+            python_files[path] = blob
+            python_targets.append((int(py_match.group(1)), path))
+
+    if sql_files:
+        return {
+            "directory": directory,
+            "targetVersion": str(max(sql_targets)),
+            "files": dict(sorted(sql_files.items())),
+        }
+    if not python_files:
+        fail(f"迁移目录为空或没有可识别迁移文件: {directory}")
+    if not python_targets:
+        fail(f"迁移目录缺少编号前缀文件: {directory}")
+    _, latest_path = max(python_targets)
+    proc = subprocess.run(
+        ["git", "-C", str(root), "show", f"{commit}:{latest_path}"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        fail(f"读取 Python 迁移失败: {proc.stderr.strip()}")
+    revision = re.search(r'^revision\s*=\s*["\']([^"\']+)["\']', proc.stdout, re.MULTILINE)
+    if not revision:
+        fail(f"Python 迁移缺少 revision: {latest_path}")
     return {
         "directory": directory,
-        "targetVersion": str(max(targets)),
-        "files": dict(sorted(files.items())),
+        "targetVersion": revision.group(1),
+        "files": dict(sorted(python_files.items())),
     }
 
 
@@ -116,11 +147,30 @@ def github_get(path: str, token: str) -> object | None:
         return None
 
 
+def stable_version_key(tag: str) -> tuple[int, int, int] | None:
+    match = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", tag)
+    if not match:
+        return None
+    return tuple(int(part) for part in match.groups())
+
+
 def lookup_rollback(repository: str, version: str, token: str) -> str | None:
-    current = github_get(f"/repos/{repository}/releases/tags/{version}", token)
-    current_time = ""
-    if isinstance(current, dict):
-        current_time = str(current.get("published_at") or current.get("created_at") or "")
+    current = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)(?:[-+].*)?", version)
+    if not current:
+        return None
+    current_key = tuple(int(part) for part in current.groups())
+    tags = github_get(f"/repos/{repository}/tags?per_page=100", token)
+    if isinstance(tags, list):
+        candidates = []
+        for item in tags:
+            if not isinstance(item, dict):
+                continue
+            tag = str(item.get("name", "")).strip()
+            key = stable_version_key(tag)
+            if key is not None and key < current_key:
+                candidates.append((key, tag))
+        if candidates:
+            return max(candidates)[1]
     releases = github_get(f"/repos/{repository}/releases?per_page=100", token)
     if not isinstance(releases, list):
         return None
@@ -129,16 +179,12 @@ def lookup_rollback(repository: str, version: str, token: str) -> str | None:
         if not isinstance(release, dict) or release.get("draft") or release.get("prerelease"):
             continue
         tag = str(release.get("tag_name", "")).strip()
-        if not tag or tag == version:
-            continue
-        released_at = str(release.get("published_at") or release.get("created_at") or "")
-        if current_time and released_at and released_at >= current_time:
-            continue
-        candidates.append((released_at, tag))
+        key = stable_version_key(tag)
+        if key is not None and key < current_key:
+            candidates.append((key, tag))
     if not candidates:
         return None
-    candidates.sort(reverse=True)
-    return candidates[0][1]
+    return max(candidates)[1]
 
 
 def lookup_tark(repository: str, version: str, token: str) -> str | None:
@@ -170,9 +216,6 @@ def main() -> None:
         fail(f"version 不是 SemVer tag: {version}")
     if not COMMIT_RE.fullmatch(commit):
         fail(f"commit 不是完整 SHA: {commit}")
-    if not migration_directory:
-        fail("migration-directory 不能为空")
-
     images = normalize_images(os.environ.get("IMAGES_JSON", ""), version)
     rollback = os.environ.get("ROLLBACK_VERSION", "").strip() or None
     if rollback is None and repository:
