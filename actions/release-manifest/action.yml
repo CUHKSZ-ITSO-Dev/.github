@@ -22,10 +22,6 @@ inputs:
     description: 回滚版本标签；留空时查询上一正式 Release
     required: false
     default: ""
-  tark-requirement:
-    description: Tark 需求标识；留空时从 Release 正文提取
-    required: false
-    default: ""
   output:
     description: 输出文件路径
     required: false
@@ -47,6 +43,5 @@ runs:
         IMAGES_JSON: ${{ inputs.images-json }}
         MIGRATION_DIRECTORY: ${{ inputs.migration-directory }}
         ROLLBACK_VERSION: ${{ inputs.rollback-version }}
-        TARK_REQUIREMENT: ${{ inputs.tark-requirement }}
         OUTPUT: ${{ inputs.output }}
       run: python3 "$GITHUB_ACTION_PATH/generate.py" --output "$OUTPUT"

@@ -12,8 +12,9 @@ on:
         required: true
         type: string
       release_tag:
-        description: GitHub Release 的 SemVer tag
-        required: true
+        description: GitHub Release 的 SemVer tag；留空时取最新正式 Release 的 patch+1 并在当前 main 提交创建 tag
+        required: false
+        default: ""
         type: string
       context:
         description: docker build context
@@ -77,12 +78,20 @@ jobs:
       build_time: ${{ steps.meta.outputs.build_time }}
       build_args: ${{ steps.build_args.outputs.build_args }}
     steps:
+      - name: 解析 Release tag
+        id: resolve
+        uses: CUHKSZ-ITSO-Dev/.github/actions/release-lifecycle@main
+        with:
+          mode: resolve
+          tag: ${{ inputs.release_tag }}
+          token: ${{ github.token }}
+
       - name: 校验或创建 draft Release
         id: tag
         uses: CUHKSZ-ITSO-Dev/.github/actions/release-lifecycle@main
         with:
           mode: check
-          tag: ${{ inputs.release_tag }}
+          tag: ${{ steps.resolve.outputs.tag }}
           token: ${{ github.token }}
 
       - name: 检出 Release 源码

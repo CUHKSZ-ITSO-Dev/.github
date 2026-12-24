@@ -10,6 +10,7 @@ import subprocess
 import sys
 
 TAG_RE = re.compile(r"^v\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$")
+STABLE_TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 MANIFEST_ASSET = "release-manifest.json"
 RELEASE_FIELDS = "tagName,isDraft,isPrerelease,body,assets"
 
@@ -24,6 +25,108 @@ def validate_tag(tag: str) -> None:
         fail("缺少 release tag")
     if not TAG_RE.fullmatch(tag):
         fail(f"Release 标签格式无效：{tag}")
+
+
+def next_patch_tag(releases: list[dict]) -> str:
+    candidates: list[tuple[int, int, int]] = []
+    for release in releases:
+        if not isinstance(release, dict) or release.get("isDraft") or release.get("isPrerelease"):
+            continue
+        match = STABLE_TAG_RE.fullmatch(str(release.get("tagName", "")).strip())
+        if match:
+            candidates.append(tuple(int(part) for part in match.groups()))
+    if not candidates:
+        fail("没有可用的稳定 Release，无法自动计算下一个 patch 版本；请显式提供 release_tag")
+    major, minor, patch = max(candidates)
+    return f"v{major}.{minor}.{patch + 1}"
+
+
+def list_releases(repo: str) -> list[dict]:
+    proc = subprocess.run(
+        ["gh", "api", f"repos/{repo}/releases?per_page=100"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        fail(f"读取 Release 列表失败：{proc.stderr.strip()}")
+    try:
+        data = json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        fail(f"Release 列表 JSON 非法：{exc}")
+    if not isinstance(data, list):
+        fail("Release 列表 JSON 不是数组")
+    return [
+        {
+            "tagName": str(item.get("tag_name", "")),
+            "isDraft": bool(item.get("draft")),
+            "isPrerelease": bool(item.get("prerelease")),
+        }
+        for item in data
+        if isinstance(item, dict)
+    ]
+
+
+def tag_commit(tag: str, repo: str) -> str | None:
+    proc = subprocess.run(
+        ["gh", "api", f"repos/{repo}/git/ref/tags/{tag}"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        if "not found" in proc.stderr.lower():
+            return None
+        fail(f"读取 tag {tag} 失败：{proc.stderr.strip()}")
+    try:
+        data = json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        fail(f"tag {tag} JSON 非法：{exc}")
+    obj = data.get("object") if isinstance(data, dict) else None
+    if not isinstance(obj, dict):
+        fail(f"tag {tag} JSON 缺少 object")
+    sha = str(obj.get("sha", "")).strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        fail(f"tag {tag} 的 object.sha 非法")
+    return sha
+
+
+def create_tag(tag: str, repo: str, commit: str) -> None:
+    proc = subprocess.run(
+        [
+            "gh", "api", "--method", "POST", f"repos/{repo}/git/refs",
+            "-f", f"ref=refs/tags/{tag}",
+            "-f", f"sha={commit}",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        fail(f"创建 tag {tag} 失败：{proc.stderr.strip()}；请确认 tag 不存在且 token 具备 contents: write 权限")
+
+
+def resolve_tag(tag: str, repo: str) -> str:
+    if tag:
+        validate_tag(tag)
+        return tag
+    ref = os.environ.get("GITHUB_REF", "").strip()
+    if ref != "refs/heads/main":
+        fail("自动生成 Release tag 仅支持在 main 上触发；请显式提供 release_tag")
+    commit = os.environ.get("GITHUB_SHA", "").strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        fail("自动生成 Release tag 缺少合法 GITHUB_SHA；请显式提供 release_tag")
+    releases = list_releases(repo)
+    tag = next_patch_tag(releases)
+    if any(item.get("tagName") == tag and item.get("isDraft") for item in releases):
+        return tag
+    existing = tag_commit(tag, repo)
+    if existing is not None:
+        if existing == commit:
+            return tag
+        fail(f"tag {tag} 已存在但指向 {existing}，不是当前提交 {commit}；请显式提供 release_tag")
+    create_tag(tag, repo, commit)
+    return tag
 
 
 def asset_names(release: dict) -> list[str]:
@@ -196,7 +299,7 @@ def write_output(key: str, value: str) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=("check", "upload", "verify-asset", "publish"))
+    parser.add_argument("mode", choices=("resolve", "check", "upload", "verify-asset", "publish"))
     parser.add_argument("--tag", default=os.environ.get("TAG", ""))
     parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""))
     args = parser.parse_args(argv)
@@ -207,22 +310,29 @@ def main(argv: list[str] | None = None) -> None:
         fail("缺少 GITHUB_REPOSITORY")
     if not os.environ.get("GH_TOKEN", "").strip():
         fail("缺少 GH_TOKEN")
-    validate_tag(tag)
 
-    if args.mode == "check":
+    if args.mode == "resolve":
+        resolved = resolve_tag(tag, repo)
+        write_output("tag", resolved)
+        print(f"Release tag: {resolved}")
+    elif args.mode == "check":
+        validate_tag(tag)
         _, created = ensure_draft_release(tag, repo)
         write_output("tag", tag)
         action = "已创建 draft" if created else "使用已有 draft"
         print(f"Release {tag} {action}，允许构建")
     elif args.mode == "upload":
+        validate_tag(tag)
         asset = os.environ.get("ASSET", MANIFEST_ASSET).strip() or MANIFEST_ASSET
         upload_asset(tag, repo, asset)
         print(f"已上传 {asset} 到 draft Release {tag}")
     elif args.mode == "verify-asset":
+        validate_tag(tag)
         release = fetch_release(tag, repo)
         asset = verify_draft_asset(release, tag)
         print(f"已验证 draft Release {tag} 包含 {MANIFEST_ASSET}（size={asset.get('size')}）")
     else:
+        validate_tag(tag)
         publish_release(tag, repo)
         print(f"已发布 Release {tag}，{MANIFEST_ASSET} 在发布前已上传")
 

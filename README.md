@@ -54,10 +54,12 @@
 
 仓库启用了 immutable releases：Release 一旦 published，asset 不可再新增或修改。发布统一走 draft 流程：
 
-1. 发版账号准备 SemVer tag（`vX.Y.Z` 或 `-rc.N`，不移动历史 tag），通过业务仓库唯一入口
-   `.github/workflows/ci.yml` 的 `workflow_dispatch`（`release_tag=<tag>`；带 `operation` 输入的入口选
+1. 发版账号准备 SemVer tag（`vX.Y.Z` 或 `-rc.N`，不移动历史 tag），或在 `main` 上触发时留空 `release_tag`：
+   共享 workflow 按最新正式 GitHub Release 的 patch+1 自动创建下一个 tag（例如 `v1.28.2` -> `v1.28.3`），
+   并在当前 `main` 提交创建 tag；非 `main` 自动生成会明确拒绝。通过业务仓库唯一入口
+   `.github/workflows/ci.yml` 的 `workflow_dispatch`（`release_tag` 可留空；带 `operation` 输入的入口选
    `operation=release`）触发发布。调用仓库的 release job 必须授予 `contents: write`
-   （draft 校验、上传 manifest、发布 draft 都需要）。
+   （tag/draft 校验、上传 manifest、发布 draft 都需要）。发布体系只依赖 GitHub tag、Release 与 Actions。
 2. 共享 `release-service.yml` 或 `release-uniauth.yml` 在 Release 不存在时创建 draft Release（使用 GitHub
    自动生成 Release notes，`--verify-tag` 要求 tag 已存在）；已有 draft 时直接使用；已 published 的 Release
    明确失败，不创建也不覆盖。
