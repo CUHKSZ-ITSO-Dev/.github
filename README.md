@@ -65,9 +65,13 @@
    `.github/workflows/ci.yml` 的 `workflow_dispatch`（`release_tag` 可留空；带 `operation` 输入的入口选
    `operation=release`）触发发布。调用仓库的 release job 必须授予 `contents: write`
    （tag/draft 校验、上传 manifest、发布 draft 都需要）。发布体系只依赖 GitHub tag、Release 与 Actions。
+   标签规则集不限制 `creation`（个人账号规则集不能给 GitHub Actions 加 Integration bypass），保留
+   `update`/`deletion`/`non_fast_forward`/`required_signatures`；因此任何 write collaborator 都可创建新的
+   `v*` tag，已有 tag 的修改/删除/非快进仍受保护。
 2. 共享 `release-service.yml` 或 `release-uniauth.yml` 在 Release 不存在时创建 draft Release（使用 GitHub
    自动生成 Release notes，`--verify-tag` 要求 tag 已存在）；已有 draft 时直接使用；已 published 的 Release
-   明确失败，不创建也不覆盖。
+   明确失败，不创建也不覆盖。Release notes 必须使用 GitHub 自动生成的 `## What's Changed`，不手写简短 notes，
+   不写 Tark 关联。
 3. 共享 workflow 校验 Release 必须为 draft 且 notes 非空，构建镜像并生成 `release-manifest.json`，
    把 manifest 上传到该 draft Release；`publish` 模式校验 asset 存在后执行
    `gh release edit --draft=false` 发布 draft。构建、上传或校验失败时 Release 保持 draft，
