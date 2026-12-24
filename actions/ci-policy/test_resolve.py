@@ -101,6 +101,7 @@ class PolicyTest(unittest.TestCase):
             'CUHKSZ-ITSO-Dev/doc-intelligence': {'python-uv-check',
                                                  'python-uv-redis-rabbitmq-check'},
             'CUHKSZ-ITSO-Dev/WebSearch': {'python-uv-check'},
+            'CUHKSZ-ITSO-Dev/Sandbox': {'python-uv-check', 'rust-check', 'container-check'},
             'CUHKSZ-ITSO-Dev/Cluster': {'helm-check'},
             'CUHKSZ-ITSO-Dev/Doubao-Speech-Service': {'go-test', 'migration-files'},
             'CUHKSZ-ITSO-Dev/Gateway': {'golangci-lint', 'frontend-check'},
@@ -263,6 +264,8 @@ class PolicyTest(unittest.TestCase):
             'migration-check': ['working-directory', 'migrate-version'],
             'python-uv-check': ['python-version', 'sync-command', 'check-command', 'changed-paths'],
             'python-uv-redis-rabbitmq-check': ['python-version', 'sync-command', 'check-command', 'changed-paths'],
+            'rust-check': ['rust-version', 'check-command', 'changed-paths'],
+            'container-check': ['check-command', 'changed-paths'],
             'helm-check': ['helm-version', 'check-command'],
         }
         for repo, kinds in self.policy['repositories'].items():

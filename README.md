@@ -21,7 +21,7 @@
 | `doc-intelligence` | Python 单元测试、Python Redis/RabbitMQ 集成检查、GHCR 清理 |
 | `Docs` | 仅 Docker 镜像发布、GitOps 脚本更新（无共享 PR 检查） |
 | `rag` | 仅 Docker 镜像发布、GHCR 清理（无共享 PR 检查） |
-| `Sandbox` | 发布清单（双镜像：执行器与浏览器边车；固定发布值由 Cluster 更新） |
+| `Sandbox` | Python 检查、Rust 检查、Docker 容器检查、PR 规范检查、不活跃 PR、发布 Release（双镜像） |
 
 `Docs` 与 `rag` 只复用镜像发布、GitOps 或清理流程，不登记在共享 PR 检查的集中配置中。未引用本仓库共享工作流或 action 的组织仓库不适用于本文档的规则、集中配置和入口并发约定。
 
@@ -30,16 +30,19 @@
 | 路径 | 用途 | 当前调用方 |
 | --- | --- | --- |
 | `actions/ci-policy/action.yml` | 从可信配置读取集中检查参数；已登记仓库的旧调用参数不覆盖集中配置。 | 共享检查工作流内部使用 |
-| `actions/release-lifecycle/action.yml` | 准备 Release tag 与 draft Release（可自动按最新正式 Release patch+1 创建 tag）、上传 `release-manifest.json`，并在校验 asset 存在后发布 draft Release。 | `release-service.yml`、`release-uniauth.yml` |
-| `actions/release-manifest/action.yml` | 生成 `release-manifest.json`（支持多镜像映射）。 | `release-service.yml`、`Sandbox` |
-| `.github/workflows/pr-check.yml` | 统一检查 commit 数量、Commit Message 和迁移文件。 | `Chat`、`open-platform`、`UI`、`UniAuth`、`ModelRouter`、`docparse` |
-| `.github/workflows/stale-pr.yml` | 统一标记和关闭不活跃 PR，并维护 `stale` / `no-stale` 标签说明。 | `Chat`、`open-platform`、`UI`、`UniAuth`、`ModelRouter` |
+| `actions/release-lifecycle/action.yml` | 准备 Release tag 与 draft Release（可自动按最新正式 Release patch+1 创建 tag）、上传 `release-manifest.json`，并在校验 asset 存在后发布 draft Release。 | `release-service.yml`、`release-uniauth.yml`、`release-sandbox.yml` |
+| `actions/release-manifest/action.yml` | 生成 `release-manifest.json`（支持多镜像映射）。 | `release-service.yml`、`release-sandbox.yml` |
+| `.github/workflows/pr-check.yml` | 统一检查 commit 数量、Commit Message 和迁移文件。 | `Chat`、`open-platform`、`UI`、`UniAuth`、`ModelRouter`、`docparse`、`Sandbox` |
+| `.github/workflows/stale-pr.yml` | 统一标记和关闭不活跃 PR，并维护 `stale` / `no-stale` 标签说明。 | `Chat`、`open-platform`、`UI`、`UniAuth`、`ModelRouter`、`Sandbox` |
 | `.github/workflows/golangci-lint.yml` | 统一 Go 静态检查，支持 LFS、CGO、子目录模块和 glob 变更过滤。 | `Chat`、`open-platform`、`UniAuth`、`Gateway`、`ModelRouter` |
 | `.github/workflows/go-test.yml` | GitHub-hosted runner 执行 Go Test，支持变更闭包定向与分片并发；磁盘不足清理后仍不足直接失败。 | `Chat`、`open-platform`、`UniAuth`、`Doubao-Speech-Service`、`ModelRouter` |
 | `.github/workflows/go-test-real-redis.yml` | 在 Redis/MSSQL 服务容器上执行 `manual_redis` Go 测试，集中管理真实依赖测试环境。 | `Chat` |
 | `.github/workflows/dev-seed-check.yml` | 统一执行开发种子检查脚本，集中管理 Go 环境和脚本入口。 | `UniAuth` |
 | `.github/workflows/frontend-check.yml` | 统一前端检查，支持 Node、pnpm/npm、缓存、Playwright、glob 变更过滤和自定义检查命令；按集中配置支持多名称 profile 与分片并发。 | `UI`、`UniAuth`、`Gateway`、`ModelRouter` |
-| `.github/workflows/python-uv-check.yml` | 统一 Python uv 检查，支持 uv 安装依赖、路径过滤、环境变量注入、集中检查命令与多名称 profile。 | `WebSearch`、`doc-intelligence`、`ModelRouter`、`docparse` |
+| `.github/workflows/python-uv-check.yml` | 统一 Python uv 检查，支持 uv 安装依赖、路径过滤、环境变量注入、集中检查命令与多名称 profile。 | `WebSearch`、`doc-intelligence`、`ModelRouter`、`docparse`、`Sandbox` |
+| `.github/workflows/rust-check.yml` | 统一 Rust 检查，支持工具链版本、准备命令、环境变量注入、集中检查命令与路径过滤。 | `Sandbox` |
+| `.github/workflows/container-check.yml` | 统一容器镜像构建与容器测试检查，支持 Rust 工具链、准备命令与集中检查命令。 | `Sandbox` |
+| `.github/workflows/release-sandbox.yml` | 构建并测试 Sandbox 双镜像、生成并上传发布清单、校验后发布 draft Release。 | `Sandbox` |
 | `.github/workflows/python-uv-redis-rabbitmq-check.yml` | 统一带 Redis / RabbitMQ 服务的 Python uv 集成检查；版本、命令、环境变量与范围由集中配置管理。 | `doc-intelligence` |
 | `.github/workflows/python-golden-check.yml` | 启动 Tika 服务并执行 Python 基线比对，集中管理基线测试环境和命令。 | `docparse` |
 | `.github/workflows/migration-check.yml` | 统一 PostgreSQL / SQL Server 迁移检查，默认保护历史迁移不可修改或删除。 | `Chat`、`open-platform`、`UniAuth` |

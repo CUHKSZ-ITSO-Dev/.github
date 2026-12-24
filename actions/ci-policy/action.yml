@@ -18,6 +18,9 @@ outputs:
   python-version:
     description: Python 检查版本
     value: ${{ steps.resolve.outputs.python-version }}
+  rust-version:
+    description: Rust 检查版本
+    value: ${{ steps.resolve.outputs.rust-version }}
   sync-command:
     description: 依赖安装命令
     value: ${{ steps.resolve.outputs.sync-command }}

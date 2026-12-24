@@ -1,0 +1,235 @@
+name: 发布 Sandbox Release
+
+on:
+  workflow_call:
+    inputs:
+      release_tag:
+        description: "Release 标签；留空时取最新正式 Release 的 patch+1 并在当前 main 提交创建 tag"
+        required: false
+        default: ""
+        type: string
+
+jobs:
+  prepare:
+    name: 解析 Release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      commit: ${{ steps.commit.outputs.commit }}
+    steps:
+      - name: 准备 Release tag 与 draft Release
+        id: tag
+        uses: CUHKSZ-ITSO-Dev/.github/actions/release-lifecycle@main
+        with:
+          mode: prepare
+          tag: ${{ inputs.release_tag }}
+          token: ${{ github.token }}
+
+      - name: 读取源码提交
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: refs/tags/${{ steps.tag.outputs.tag }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: 解析提交 SHA
+        id: commit
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  images:
+    name: 构建并测试镜像
+    needs: prepare
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+      browser-digest: ${{ steps.push.outputs.browser-digest }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: 安装 Rust 工具链
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.99 --profile minimal
+          rustup default 1.99
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4.4.1
+
+      - name: 构建沙盒镜像
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/amd64
+          provenance: false
+          sbom: false
+          load: true
+          tags: sandbox:dev
+          build-args: EXECUTOR_VERSION=${{ needs.prepare.outputs.tag }}
+          no-cache: true
+
+      - name: 构建浏览器边车镜像
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          file: Dockerfile
+          target: browser
+          platforms: linux/amd64
+          provenance: false
+          sbom: false
+          load: true
+          tags: sandbox-browser:dev
+          build-args: EXECUTOR_VERSION=${{ needs.prepare.outputs.tag }}
+          no-cache: true
+
+      - name: 运行执行器容器测试
+        env:
+          SANDBOX_IMAGE: sandbox:dev
+          SANDBOX_EXPECTED_VERSION: ${{ needs.prepare.outputs.tag }}
+        run: cargo test --locked --test container --test container_init -- --ignored
+
+      - name: 运行浏览器边车容器测试
+        env:
+          BROWSER_IMAGE: sandbox-browser:dev
+          SANDBOX_EXPECTED_VERSION: ${{ needs.prepare.outputs.tag }}
+        run: cargo test --locked --test container_browser -- --ignored
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - id: push
+        name: 推送测试过的镜像
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          for spec in "sandbox:dev sandbox digest" "sandbox-browser:dev sandbox-browser browser-digest"; do
+            read -r src repo output <<< "${spec}"
+            image="${registry}/${repo}:${TAG}"
+            docker tag "${src}" "${image}"
+            docker push "${image}"
+            digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "${image}" \
+              | sed -n "s|^${registry}/${repo}@||p")
+            if [[ ! "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::${image} 推送后拿不到唯一的 digest：${digest}"
+              exit 1
+            fi
+            echo "${output}=${digest}" >> "$GITHUB_OUTPUT"
+          done
+
+  manifest:
+    name: 生成并上传发布清单
+    needs: [prepare, images]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: 检出 Release 源码
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: 组装镜像清单
+        id: images
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+          DIGEST: ${{ needs.images.outputs.digest }}
+          BROWSER_DIGEST: ${{ needs.images.outputs.browser-digest }}
+        run: |
+          set -euo pipefail
+          for digest in "$DIGEST" "$BROWSER_DIGEST"; do
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || {
+              echo "::error::构建未返回合法 digest: $digest"
+              exit 1
+            }
+          done
+          jq -cn \
+            --arg tag "$TAG" \
+            --arg executor "$DIGEST" \
+            --arg browser "$BROWSER_DIGEST" \
+            --arg executor_repo "ghcr.io/cuhksz-itso-dev/sandbox" \
+            --arg browser_repo "ghcr.io/cuhksz-itso-dev/sandbox-browser" \
+            '{
+              sandbox: {repository: $executor_repo, tag: $tag, digest: $executor},
+              "sandbox-browser": {repository: $browser_repo, tag: $tag, digest: $browser}
+            }' > "$RUNNER_TEMP/images.json"
+          echo "json=$(jq -c . "$RUNNER_TEMP/images.json")" >> "$GITHUB_OUTPUT"
+
+      - name: 更新 draft Release 说明
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          DIGEST: ${{ needs.images.outputs.digest }}
+          BROWSER_DIGEST: ${{ needs.images.outputs.browser-digest }}
+          REGISTRY: ghcr.io/cuhksz-itso-dev
+        run: |
+          set -euo pipefail
+          section="${RUNNER_TEMP}/changelog-section.md"
+          awk -v tag="${TAG}" '
+            /^## / { if (found) exit; if ($2 == tag || index($2, tag "（") == 1) { found = 1; next } }
+            found { print }
+          ' CHANGELOG.md | sed -e '/./,$!d' -e ':a' -e '/^\n*$/{$d;N;ba' -e '}' > "${section}"
+          if [ ! -s "${section}" ]; then
+            echo "::error::CHANGELOG.md 里没有 ${TAG} 这一节：发版前把「未发布」下的条目移到这个版本下（docs/release.md）"
+            exit 1
+          fi
+          notes="${RUNNER_TEMP}/release-notes.md"
+          {
+            cat "${section}"
+            echo
+            echo "## 镜像"
+            echo
+            echo '```'
+            echo "${REGISTRY}/sandbox@${DIGEST}"
+            echo "${REGISTRY}/sandbox-browser@${BROWSER_DIGEST}"
+            echo '```'
+          } > "${notes}"
+          if existing=$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json body --jq .body 2>/dev/null) && [ -n "${existing}" ]; then
+            merged="${RUNNER_TEMP}/release-notes-merged.md"
+            { printf '%s\n\n' "${existing}"; cat "${notes}"; } > "${merged}"
+            gh release edit "${TAG}" --repo "${GITHUB_REPOSITORY}" --notes-file "${merged}"
+          else
+            gh release edit "${TAG}" --repo "${GITHUB_REPOSITORY}" --notes-file "${notes}"
+          fi
+
+      - name: 生成发布清单
+        uses: CUHKSZ-ITSO-Dev/.github/actions/release-manifest@main
+        with:
+          service: sandbox
+          version: ${{ needs.prepare.outputs.tag }}
+          commit: ${{ needs.prepare.outputs.commit }}
+          images-json: ${{ steps.images.outputs.json }}
+          output: release-manifest.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: 上传发布清单到 draft Release
+        uses: CUHKSZ-ITSO-Dev/.github/actions/release-lifecycle@main
+        with:
+          mode: upload
+          tag: ${{ needs.prepare.outputs.tag }}
+          token: ${{ github.token }}
+          asset: release-manifest.json
+
+      - name: 校验 asset 并发布 draft Release
+        uses: CUHKSZ-ITSO-Dev/.github/actions/release-lifecycle@main
+        with:
+          mode: publish
+          tag: ${{ needs.prepare.outputs.tag }}
+          token: ${{ github.token }}
