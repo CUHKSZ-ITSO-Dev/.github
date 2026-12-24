@@ -18,7 +18,6 @@ import yaml
 DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 VERSION_RE = re.compile(r"^v\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$")
-TARK_RE = re.compile(r"(?:CUHKSZ-ITSO-Dev/)?Tark#(\d+)")
 
 
 def fail(message: str) -> None:
@@ -346,16 +345,6 @@ def lookup_rollback(repository: str, version: str, token: str) -> str | None:
     return max(candidates)[1]
 
 
-def lookup_tark(repository: str, version: str, token: str) -> str | None:
-    release = github_get(f"/repos/{repository}/releases/tags/{version}", token)
-    if not isinstance(release, dict):
-        return None
-    match = TARK_RE.search(str(release.get("body", "")))
-    if not match:
-        return None
-    return f"CUHKSZ-ITSO-Dev/Tark#{match.group(1)}"
-
-
 def validate_manifest(manifest: dict) -> None:
     if "features" in manifest:
         fail("release-manifest.json 不得包含 features")
@@ -401,9 +390,6 @@ def main() -> None:
     rollback = os.environ.get("ROLLBACK_VERSION", "").strip() or None
     if rollback is None and repository:
         rollback = lookup_rollback(repository, version, token)
-    tark = os.environ.get("TARK_REQUIREMENT", "").strip() or None
-    if tark is None and repository:
-        tark = lookup_tark(repository, version, token)
 
     server = os.environ.get("GITHUB_SERVER_URL", "https://github.com").rstrip("/")
     run_id = os.environ.get("GITHUB_RUN_ID", "").strip()
@@ -424,7 +410,6 @@ def main() -> None:
         "commit": commit,
         "releaseUrl": release_url,
         "ciRun": ci_run,
-        "tarkRequirement": tark,
         "rollbackVersion": rollback,
         "images": images,
         "migrations": read_migrations(Path(args.repo_root), commit, migration_directory),

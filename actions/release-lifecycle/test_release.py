@@ -172,6 +172,81 @@ class ReleaseLifecycleTest(unittest.TestCase):
         self.assertEqual(fetch.call_count, 1)
         publish.assert_not_called()
 
+    def test_next_patch_tag_uses_highest_stable_release(self):
+        releases = [
+            {"tagName": "v1.27.0", "isDraft": False, "isPrerelease": False},
+            {"tagName": "v1.28.2", "isDraft": False, "isPrerelease": False},
+            {"tagName": "v1.29.0-rc.1", "isDraft": False, "isPrerelease": True},
+            {"tagName": "v9.0.0", "isDraft": True, "isPrerelease": False},
+        ]
+        self.assertEqual(lifecycle.next_patch_tag(releases), "v1.28.3")
+
+    def test_next_patch_tag_requires_stable_release(self):
+        self.assert_fails("没有可用的稳定 Release", lifecycle.next_patch_tag, [{"tagName": "v1.0.0-rc.1", "isPrerelease": True}])
+
+    def test_resolve_tag_uses_explicit_tag_without_creating_tag(self):
+        with mock.patch.object(lifecycle, "create_tag") as create:
+            self.assertEqual(lifecycle.resolve_tag("v1.2.3", "CUHKSZ-ITSO-Dev/Chat"), "v1.2.3")
+        create.assert_not_called()
+
+    def test_resolve_tag_auto_creates_patch_tag_on_main(self):
+        with mock.patch.object(lifecycle, "list_releases", return_value=[
+            {"tagName": "v1.28.2", "isDraft": False, "isPrerelease": False},
+        ]), mock.patch.object(lifecycle, "tag_commit", return_value=None), mock.patch.object(lifecycle, "create_tag") as create, mock.patch.dict(
+            lifecycle.os.environ, {"GITHUB_REF": "refs/heads/main", "GITHUB_SHA": "a" * 40},
+        ):
+            self.assertEqual(lifecycle.resolve_tag("", "CUHKSZ-ITSO-Dev/Chat"), "v1.28.3")
+        create.assert_called_once_with("v1.28.3", "CUHKSZ-ITSO-Dev/Chat", "a" * 40)
+
+    def test_resolve_tag_auto_reuses_existing_tag_at_current_commit(self):
+        with mock.patch.object(lifecycle, "list_releases", return_value=[
+            {"tagName": "v1.28.2", "isDraft": False, "isPrerelease": False},
+        ]), mock.patch.object(lifecycle, "tag_commit", return_value="a" * 40), mock.patch.object(lifecycle, "create_tag") as create, mock.patch.dict(
+            lifecycle.os.environ, {"GITHUB_REF": "refs/heads/main", "GITHUB_SHA": "a" * 40},
+        ):
+            self.assertEqual(lifecycle.resolve_tag("", "CUHKSZ-ITSO-Dev/Chat"), "v1.28.3")
+        create.assert_not_called()
+
+    def test_resolve_tag_auto_rejects_existing_tag_at_other_commit(self):
+        with mock.patch.object(lifecycle, "list_releases", return_value=[
+            {"tagName": "v1.28.2", "isDraft": False, "isPrerelease": False},
+        ]), mock.patch.object(lifecycle, "tag_commit", return_value="b" * 40), mock.patch.dict(
+            lifecycle.os.environ, {"GITHUB_REF": "refs/heads/main", "GITHUB_SHA": "a" * 40},
+        ):
+            self.assert_fails("已存在但指向", lifecycle.resolve_tag, "", "CUHKSZ-ITSO-Dev/Chat")
+
+    def test_list_releases_normalizes_github_fields(self):
+        completed = mock.Mock(returncode=0, stdout='[{"tag_name":"v1.2.3","draft":true,"prerelease":false}]', stderr="")
+        with mock.patch.object(lifecycle.subprocess, "run", return_value=completed) as run:
+            self.assertEqual(lifecycle.list_releases("CUHKSZ-ITSO-Dev/Chat"), [
+                {"tagName": "v1.2.3", "isDraft": True, "isPrerelease": False},
+            ])
+        self.assertEqual(run.call_args.args[0], ["gh", "api", "repos/CUHKSZ-ITSO-Dev/Chat/releases?per_page=100"])
+
+    def test_resolve_tag_reuses_existing_draft_without_recreating_tag(self):
+        releases = [
+            {"tagName": "v1.28.2", "isDraft": False, "isPrerelease": False},
+            {"tagName": "v1.28.3", "isDraft": True, "isPrerelease": False},
+        ]
+        with mock.patch.object(lifecycle, "list_releases", return_value=releases), \
+                mock.patch.object(lifecycle, "create_tag") as create, mock.patch.dict(
+            lifecycle.os.environ, {"GITHUB_REF": "refs/heads/main", "GITHUB_SHA": "a" * 40},
+        ):
+            self.assertEqual(lifecycle.resolve_tag("", "CUHKSZ-ITSO-Dev/Chat"), "v1.28.3")
+        create.assert_not_called()
+
+    def test_resolve_tag_auto_rejects_non_main_ref(self):
+        for ref in ("refs/heads/feature", ""):
+            with mock.patch.dict(lifecycle.os.environ, {"GITHUB_REF": ref, "GITHUB_SHA": "a" * 40}):
+                self.assert_fails("仅支持在 main 上触发", lifecycle.resolve_tag, "", "CUHKSZ-ITSO-Dev/Chat")
+
+    def test_resolve_mode_writes_tag_output(self):
+        with mock.patch.object(lifecycle, "resolve_tag", return_value="v1.28.3"), \
+                mock.patch.dict(lifecycle.os.environ, {"GH_TOKEN": "token", "GITHUB_REPOSITORY": "CUHKSZ-ITSO-Dev/Chat"}), \
+                mock.patch.object(lifecycle, "write_output") as write_output:
+            lifecycle.main(["resolve", "--tag", ""])
+        write_output.assert_called_once_with("tag", "v1.28.3")
+
     def test_check_mode_writes_tag_output(self):
         with mock.patch.object(
             lifecycle,

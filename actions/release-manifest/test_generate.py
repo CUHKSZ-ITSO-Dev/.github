@@ -179,6 +179,7 @@ class ReleaseManifestActionTest(unittest.TestCase):
         self.assertEqual(data["commit"], commit)
         self.assertEqual(data["images"]["chat-go"]["digest"], digest)
         self.assertNotIn("features", data)
+        self.assertNotIn("tarkRequirement", data)
         config = data["config"]
         for key in ("schema", "defaults", "environments", "sha256"):
             self.assertIn(key, config)
