@@ -37,7 +37,7 @@ jobs:
           subprocess.run(['git', '-C', 'upstream', 'checkout', '--detach', 'FETCH_HEAD'], check=True)
           PY
           npm install --global corepack@0.34.6
-      - name: Test and build patched server
+      - name: Build patched server
         env:
           FACILITY: ${{ matrix.facility }}
           GOMAXPROCS: '2'

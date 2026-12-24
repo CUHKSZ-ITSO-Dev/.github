@@ -32,7 +32,6 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-      actions: read
     env:
       RELEASE_MANIFEST_TOKEN: ${{ secrets.RELEASE_MANIFEST_TOKEN }}
       GITHUB_TOKEN: ${{ github.token }}
@@ -143,7 +142,6 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-      actions: read
     env:
       RELEASE_MANIFEST_TOKEN: ${{ secrets.RELEASE_MANIFEST_TOKEN }}
       GITHUB_TOKEN: ${{ github.token }}
