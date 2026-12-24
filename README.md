@@ -21,6 +21,7 @@
 | `doc-intelligence` | Python 单元测试、Python Redis/RabbitMQ 集成检查、GHCR 清理 |
 | `Docs` | 仅 Docker 镜像发布、GitOps 脚本更新（无共享 PR 检查） |
 | `rag` | 仅 Docker 镜像发布、GHCR 清理（无共享 PR 检查） |
+| `Sandbox` | 发布清单（双镜像：执行器与浏览器边车；固定发布值由 Cluster 更新） |
 
 `Docs` 与 `rag` 只复用镜像发布、GitOps 或清理流程，不登记在共享 PR 检查的集中配置中。未引用本仓库共享工作流或 action 的组织仓库不适用于本文档的规则、集中配置和入口并发约定。
 
@@ -30,6 +31,7 @@
 | --- | --- | --- |
 | `actions/ci-policy/action.yml` | 从可信配置读取集中检查参数；已登记仓库的旧调用参数不覆盖集中配置。 | 共享检查工作流内部使用 |
 | `actions/release-lifecycle/action.yml` | 准备 Release tag 与 draft Release（可自动按最新正式 Release patch+1 创建 tag）、上传 `release-manifest.json`，并在校验 asset 存在后发布 draft Release。 | `release-service.yml`、`release-uniauth.yml` |
+| `actions/release-manifest/action.yml` | 生成 `release-manifest.json`（支持多镜像映射）。 | `release-service.yml`、`Sandbox` |
 | `.github/workflows/pr-check.yml` | 统一检查 commit 数量、Commit Message 和迁移文件。 | `Chat`、`open-platform`、`UI`、`UniAuth`、`ModelRouter`、`docparse` |
 | `.github/workflows/stale-pr.yml` | 统一标记和关闭不活跃 PR，并维护 `stale` / `no-stale` 标签说明。 | `Chat`、`open-platform`、`UI`、`UniAuth`、`ModelRouter` |
 | `.github/workflows/golangci-lint.yml` | 统一 Go 静态检查，支持 LFS、CGO、子目录模块和 glob 变更过滤。 | `Chat`、`open-platform`、`UniAuth`、`Gateway`、`ModelRouter` |
