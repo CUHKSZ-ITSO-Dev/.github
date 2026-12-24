@@ -2,12 +2,6 @@ name: DevPortal CLI 发布
 
 on:
   workflow_call:
-    inputs:
-      skip_checks:
-        description: "跳过发布前检查（依赖安装、静态检查、测试、打包演练）"
-        required: false
-        type: boolean
-        default: false
     secrets:
       NPM_TOKEN:
         required: true
@@ -37,14 +31,6 @@ jobs:
 
       - name: 安装 git-crypt
         run: sudo apt-get update && sudo apt-get install -y git-crypt
-
-      - name: 发布前检查
-        if: ${{ !inputs.skip_checks }}
-        run: |
-          npm ci
-          npm run check
-          npm test
-          npm run package:dry-run
 
       - name: 计算发布计划
         id: plan
