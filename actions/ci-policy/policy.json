@@ -106,6 +106,30 @@
       "skip-draft-pr": true,
       "env-vars": "REDIS_URL=redis://localhost:6379\nRABBITMQ_URL=amqp://guest:guest@localhost:5672/\n"
     },
+    "rust-check": {
+      "working-directory": ".",
+      "rust-version": "",
+      "prepare-command": "",
+      "check-command": "",
+      "changed-paths": "**/*.rs\n**/Cargo.toml\n**/Cargo.lock\n**/Makefile\n**/pyproject.toml\n**/requirements*.txt\n**/requirements*.lock\n**/image/**\n",
+      "ignored-paths": "",
+      "always-run-paths": "",
+      "predicate-quantifier": "some",
+      "skip-draft-pr": true,
+      "env-vars": ""
+    },
+    "container-check": {
+      "working-directory": ".",
+      "rust-version": "",
+      "prepare-command": "",
+      "check-command": "",
+      "changed-paths": "**/*.rs\n**/Cargo.toml\n**/Cargo.lock\n**/Dockerfile\n**/Makefile\n**/image/**\n",
+      "ignored-paths": "",
+      "always-run-paths": "",
+      "predicate-quantifier": "some",
+      "skip-draft-pr": true,
+      "env-vars": ""
+    },
     "helm-check": {
       "helm-version": "v4.3.0",
       "python-version": "3.13",
@@ -307,6 +331,27 @@
         "check-command": "uv run ruff check .\nuv run pytest\n",
         "ignored-paths": "docs/**\nREADME.md\nLICENSE\n.github/workflows/**\n",
         "predicate-quantifier": "some-with-excludes"
+      }
+    },
+    "CUHKSZ-ITSO-Dev/Sandbox": {
+      "python-uv-check": {
+        "python-version": "3.14",
+        "sync-command": "true",
+        "check-command": "uvx ruff@0.17.1 check .\nuvx ruff@0.17.1 format --check .\nmake lock-check\n",
+        "changed-paths": "**/*.py\npyproject.toml\nrequirements-dev.txt\nrequirements-dev.lock\nimage/requirements-kernel.txt\nimage/requirements-kernel.lock\nMakefile\n.github/workflows/ci.yml\n"
+      },
+      "rust-check": {
+        "rust-version": "1.99",
+        "working-directory": ".",
+        "prepare-command": "make venv VENV_PYTHON=3.14\n",
+        "check-command": "make rust-check\n",
+        "changed-paths": "**/*.rs\nCargo.toml\nCargo.lock\nMakefile\npyproject.toml\nrequirements-dev.txt\nrequirements-dev.lock\nimage/**\nresources/**\nsrc/**\ntests/**\nDockerfile\n.github/workflows/ci.yml\n"
+      },
+      "container-check": {
+        "rust-version": "1.99",
+        "working-directory": ".",
+        "check-command": "make test-container\nmake test-container-browser\n",
+        "changed-paths": "**/*.rs\nCargo.toml\nCargo.lock\nDockerfile\nMakefile\nimage/**\nresources/**\nsrc/**\ntests/**\n.github/workflows/ci.yml\n"
       }
     },
     "CUHKSZ-ITSO-Dev/Cluster": {

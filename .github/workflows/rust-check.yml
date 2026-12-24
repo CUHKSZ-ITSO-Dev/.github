@@ -1,0 +1,141 @@
+name: Rust
+
+on:
+  workflow_call:
+    inputs:
+      display-name:
+        required: false
+        type: string
+        default: Test
+        description: 最终检查显示名称
+      check-profile:
+        required: false
+        type: string
+        default: ""
+        description: 集中配置中的检查配置名称（多配置仓库使用）
+      working-directory:
+        required: false
+        type: string
+        default: "."
+      rust-version:
+        required: false
+        type: string
+        default: ""
+      prepare-command:
+        required: false
+        type: string
+        default: ""
+      check-command:
+        required: false
+        type: string
+        default: ""
+      changed-paths:
+        required: false
+        type: string
+        default: |
+          **/*.rs
+          **/Cargo.toml
+          **/Cargo.lock
+          **/Makefile
+          **/pyproject.toml
+          **/requirements*.txt
+          **/requirements*.lock
+          **/image/**
+      ignored-paths:
+        required: false
+        type: string
+        default: ""
+      always-run-paths:
+        required: false
+        type: string
+        default: ""
+      predicate-quantifier:
+        required: false
+        type: string
+        default: some
+      skip-draft-pr:
+        required: false
+        type: boolean
+        default: true
+      env-vars:
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  check:
+    name: ${{ inputs.display-name }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: 读取统一 CI 配置
+        id: policy
+        uses: CUHKSZ-ITSO-Dev/.github/actions/ci-policy@main
+        with:
+          kind: rust-check
+          profile: ${{ inputs.check-profile }}
+          legacy-inputs: ${{ toJSON(inputs) }}
+
+      - name: 校验集中检查配置
+        if: steps.policy.outputs.rust-version == '' || steps.policy.outputs.check-command == ''
+        run: |
+          echo "::error::Rust 检查缺少 rust-version 或 check-command"
+          exit 1
+
+      - name: 判断检查范围
+        id: plan
+        uses: CUHKSZ-ITSO-Dev/.github/actions/ci-scope@main
+        with:
+          changed-paths: ${{ steps.policy.outputs.changed-paths }}
+          ignored-paths: ${{ steps.policy.outputs.ignored-paths }}
+          always-run-paths: ${{ steps.policy.outputs.always-run-paths }}
+          predicate-quantifier: ${{ steps.policy.outputs.predicate-quantifier }}
+          skip-draft-pr: ${{ steps.policy.outputs.skip-draft-pr }}
+
+      - uses: actions/checkout@v7.0.1
+        if: steps.plan.outputs.run == 'true' && github.event_name != 'push'
+        with:
+          persist-credentials: false
+
+      - name: 安装 Rust 工具链
+        if: steps.plan.outputs.run == 'true'
+        env:
+          RUST_VERSION: ${{ steps.policy.outputs.rust-version }}
+        run: |
+          set -euo pipefail
+          rustup toolchain install "${RUST_VERSION}" --profile minimal --component rustfmt,clippy
+          rustup default "${RUST_VERSION}"
+
+      - name: 安装 uv
+        if: steps.plan.outputs.run == 'true' && steps.policy.outputs.prepare-command != ''
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+
+      - name: 加载环境变量
+        if: steps.plan.outputs.run == 'true' && steps.policy.outputs.env-vars != ''
+        env:
+          ENV_VARS: ${{ steps.policy.outputs.env-vars }}
+        run: |
+          set -euo pipefail
+          while IFS= read -r line; do
+            [ -n "$line" ] || continue
+            echo "$line" >> "$GITHUB_ENV"
+          done <<< "$ENV_VARS"
+
+      - name: 执行准备命令
+        if: steps.plan.outputs.run == 'true' && steps.policy.outputs.prepare-command != ''
+        working-directory: ${{ steps.policy.outputs.working-directory }}
+        run: ${{ steps.policy.outputs.prepare-command }}
+
+      - name: 执行 Rust 检查
+        if: steps.plan.outputs.run == 'true'
+        working-directory: ${{ steps.policy.outputs.working-directory }}
+        run: ${{ steps.policy.outputs.check-command }}
+
+      - name: 跳过 Rust 检查
+        if: steps.plan.outputs.run != 'true'
+        run: echo "无需执行 Rust 检查。"

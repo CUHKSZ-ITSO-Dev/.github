@@ -43,7 +43,7 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertFalse(eval(cancelled, {'__builtins__': {}}, {}))
 
     def test_release_workflows_verify_draft_manifest_before_publish(self):
-        for name in ('release-service.yml', 'release-uniauth.yml'):
+        for name in ('release-service.yml', 'release-uniauth.yml', 'release-sandbox.yml'):
             source = (ROOT / '.github/workflows' / name).read_text()
             prepare_at = source.index('mode: prepare')
             upload_at = source.index('mode: upload')

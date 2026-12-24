@@ -90,6 +90,26 @@
       "check": "${{ inputs.display-name }}"
     }
   },
+  ".github/workflows/rust-check.yml": {
+    "name": "Rust",
+    "jobs": {
+      "check": "${{ inputs.display-name }}"
+    }
+  },
+  ".github/workflows/container-check.yml": {
+    "name": "Docker",
+    "jobs": {
+      "check": "${{ inputs.display-name }}"
+    }
+  },
+  ".github/workflows/release-sandbox.yml": {
+    "name": "发布 Sandbox Release",
+    "jobs": {
+      "prepare": "解析 Release",
+      "images": "构建并测试镜像",
+      "manifest": "生成并上传发布清单"
+    }
+  },
   ".github/workflows/ghcr-cleanup-container-versions.yml": {
     "name": "GHCR",
     "jobs": {
