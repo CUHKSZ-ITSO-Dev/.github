@@ -78,20 +78,12 @@ jobs:
       build_time: ${{ steps.meta.outputs.build_time }}
       build_args: ${{ steps.build_args.outputs.build_args }}
     steps:
-      - name: 解析 Release tag
-        id: resolve
-        uses: CUHKSZ-ITSO-Dev/.github/actions/release-lifecycle@main
-        with:
-          mode: resolve
-          tag: ${{ inputs.release_tag }}
-          token: ${{ github.token }}
-
-      - name: 校验或创建 draft Release
+      - name: 准备 Release tag 与 draft Release
         id: tag
         uses: CUHKSZ-ITSO-Dev/.github/actions/release-lifecycle@main
         with:
-          mode: check
-          tag: ${{ steps.resolve.outputs.tag }}
+          mode: prepare
+          tag: ${{ inputs.release_tag }}
           token: ${{ github.token }}
 
       - name: 检出 Release 源码
@@ -169,7 +161,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      actions: read
     steps:
       - name: 检出 Release 源码
         uses: actions/checkout@v7.0.1
@@ -219,14 +210,7 @@ jobs:
           token: ${{ github.token }}
           asset: release-manifest.json
 
-      - name: 校验 draft Release 的发布清单 asset
-        uses: CUHKSZ-ITSO-Dev/.github/actions/release-lifecycle@main
-        with:
-          mode: verify-asset
-          tag: ${{ needs.prepare.outputs.tag }}
-          token: ${{ github.token }}
-
-      - name: 发布 draft Release
+      - name: 校验 asset 并发布 draft Release
         uses: CUHKSZ-ITSO-Dev/.github/actions/release-lifecycle@main
         with:
           mode: publish

@@ -299,7 +299,7 @@ def write_output(key: str, value: str) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=("resolve", "check", "upload", "verify-asset", "publish"))
+    parser.add_argument("mode", choices=("prepare", "upload", "publish"))
     parser.add_argument("--tag", default=os.environ.get("TAG", ""))
     parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""))
     args = parser.parse_args(argv)
@@ -311,30 +311,22 @@ def main(argv: list[str] | None = None) -> None:
     if not os.environ.get("GH_TOKEN", "").strip():
         fail("缺少 GH_TOKEN")
 
-    if args.mode == "resolve":
-        resolved = resolve_tag(tag, repo)
-        write_output("tag", resolved)
-        print(f"Release tag: {resolved}")
-    elif args.mode == "check":
+    if args.mode == "prepare":
+        tag = resolve_tag(tag, repo)
         validate_tag(tag)
         _, created = ensure_draft_release(tag, repo)
         write_output("tag", tag)
         action = "已创建 draft" if created else "使用已有 draft"
-        print(f"Release {tag} {action}，允许构建")
+        print(f"Release {tag}：{action}，允许构建")
     elif args.mode == "upload":
         validate_tag(tag)
         asset = os.environ.get("ASSET", MANIFEST_ASSET).strip() or MANIFEST_ASSET
         upload_asset(tag, repo, asset)
         print(f"已上传 {asset} 到 draft Release {tag}")
-    elif args.mode == "verify-asset":
-        validate_tag(tag)
-        release = fetch_release(tag, repo)
-        asset = verify_draft_asset(release, tag)
-        print(f"已验证 draft Release {tag} 包含 {MANIFEST_ASSET}（size={asset.get('size')}）")
     else:
         validate_tag(tag)
         publish_release(tag, repo)
-        print(f"已发布 Release {tag}，{MANIFEST_ASSET} 在发布前已上传")
+        print(f"已发布 Release {tag}，{MANIFEST_ASSET} 在发布前已校验")
 
 
 if __name__ == "__main__":

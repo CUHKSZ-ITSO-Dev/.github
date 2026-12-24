@@ -162,7 +162,7 @@ class ReleaseLifecycleTest(unittest.TestCase):
 
     def test_main_requires_gh_token(self):
         with mock.patch.dict(lifecycle.os.environ, {"GITHUB_REPOSITORY": "CUHKSZ-ITSO-Dev/Chat", "GH_TOKEN": ""}):
-            self.assert_fails("缺少 GH_TOKEN", lifecycle.main, ["check", "--tag", "v1.2.3"])
+            self.assert_fails("缺少 GH_TOKEN", lifecycle.main, ["prepare", "--tag", "v1.2.3"])
 
     def test_publish_refuses_when_manifest_missing(self):
         with mock.patch.object(lifecycle, "fetch_release", return_value=release_state(draft=True)) as fetch, \
@@ -240,22 +240,19 @@ class ReleaseLifecycleTest(unittest.TestCase):
             with mock.patch.dict(lifecycle.os.environ, {"GITHUB_REF": ref, "GITHUB_SHA": "a" * 40}):
                 self.assert_fails("仅支持在 main 上触发", lifecycle.resolve_tag, "", "CUHKSZ-ITSO-Dev/Chat")
 
-    def test_resolve_mode_writes_tag_output(self):
-        with mock.patch.object(lifecycle, "resolve_tag", return_value="v1.28.3"), \
-                mock.patch.dict(lifecycle.os.environ, {"GH_TOKEN": "token", "GITHUB_REPOSITORY": "CUHKSZ-ITSO-Dev/Chat"}), \
-                mock.patch.object(lifecycle, "write_output") as write_output:
-            lifecycle.main(["resolve", "--tag", ""])
+    def test_prepare_mode_resolves_tag_creates_draft_and_writes_output(self):
+        with mock.patch.object(lifecycle, "resolve_tag", return_value="v1.28.3") as resolve, \
+                mock.patch.object(
+                    lifecycle,
+                    "ensure_draft_release",
+                    return_value=(release_state(draft=True), True),
+                ) as ensure, mock.patch.dict(
+            lifecycle.os.environ, {"GH_TOKEN": "token", "GITHUB_REPOSITORY": "CUHKSZ-ITSO-Dev/Chat"},
+        ), mock.patch.object(lifecycle, "write_output") as write_output:
+            lifecycle.main(["prepare", "--tag", ""])
+        resolve.assert_called_once_with("", "CUHKSZ-ITSO-Dev/Chat")
+        ensure.assert_called_once_with("v1.28.3", "CUHKSZ-ITSO-Dev/Chat")
         write_output.assert_called_once_with("tag", "v1.28.3")
-
-    def test_check_mode_writes_tag_output(self):
-        with mock.patch.object(
-            lifecycle,
-            "ensure_draft_release",
-            return_value=(release_state(draft=True), False),
-        ), mock.patch.dict(lifecycle.os.environ, {"GH_TOKEN": "token", "GITHUB_REPOSITORY": "CUHKSZ-ITSO-Dev/Chat"}), \
-                mock.patch.object(lifecycle, "write_output") as write_output:
-            lifecycle.main(["check", "--tag", "v1.2.3"])
-        write_output.assert_called_once_with("tag", "v1.2.3")
 
 
 if __name__ == "__main__":

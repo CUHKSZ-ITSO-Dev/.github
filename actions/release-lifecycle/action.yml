@@ -1,12 +1,12 @@
 name: Release 生命周期
-description: 创建/校验 draft Release、上传并校验 release-manifest.json asset、发布 draft Release
+description: 准备 draft Release、上传 release-manifest.json asset、校验后发布 draft Release
 
 inputs:
   mode:
-    description: resolve、check、upload、verify-asset 或 publish
+    description: prepare、upload 或 publish
     required: true
   tag:
-    description: 显式 SemVer tag；resolve 模式留空时取最新正式 Release 的 patch+1 并在当前提交创建 tag
+    description: 显式 SemVer tag；prepare 模式留空时取最新正式 Release 的 patch+1 并在当前提交创建 tag
     required: false
     default: ""
   token:
@@ -19,7 +19,7 @@ inputs:
 
 outputs:
   tag:
-    description: 解析/校验后的 Release tag
+    description: 准备完成的 Release tag
     value: ${{ steps.run.outputs.tag }}
 
 runs:
