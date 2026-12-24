@@ -45,15 +45,14 @@ class WorkflowContractTest(unittest.TestCase):
     def test_release_workflows_verify_draft_manifest_before_publish(self):
         for name in ('release-service.yml', 'release-uniauth.yml'):
             source = (ROOT / '.github/workflows' / name).read_text()
-            resolve_at = source.index('mode: resolve')
-            check_at = source.index('mode: check')
+            prepare_at = source.index('mode: prepare')
             upload_at = source.index('mode: upload')
-            verify_at = source.index('mode: verify-asset')
             publish_at = source.index('mode: publish')
-            self.assertLess(resolve_at, check_at)
-            self.assertLess(check_at, upload_at)
-            self.assertLess(upload_at, verify_at)
-            self.assertLess(verify_at, publish_at)
+            self.assertLess(prepare_at, upload_at)
+            self.assertLess(upload_at, publish_at)
+            self.assertNotIn('mode: resolve', source)
+            self.assertNotIn('mode: check', source)
+            self.assertNotIn('mode: verify-asset', source)
             self.assertNotIn('gh release upload', source)
             self.assertNotIn('--clobber', source)
 

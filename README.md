@@ -29,7 +29,7 @@
 | 路径 | 用途 | 当前调用方 |
 | --- | --- | --- |
 | `actions/ci-policy/action.yml` | 从可信配置读取集中检查参数；已登记仓库的旧调用参数不覆盖集中配置。 | 共享检查工作流内部使用 |
-| `actions/release-lifecycle/action.yml` | 校验 Release 必须为 draft、校验 draft 上 `release-manifest.json` asset 存在，并在校验通过后发布 draft Release。 | `release-service.yml`、`release-uniauth.yml` |
+| `actions/release-lifecycle/action.yml` | 准备 Release tag 与 draft Release（可自动按最新正式 Release patch+1 创建 tag）、上传 `release-manifest.json`，并在校验 asset 存在后发布 draft Release。 | `release-service.yml`、`release-uniauth.yml` |
 | `.github/workflows/pr-check.yml` | 统一检查 commit 数量、Commit Message 和迁移文件。 | `Chat`、`open-platform`、`UI`、`UniAuth`、`ModelRouter`、`docparse` |
 | `.github/workflows/stale-pr.yml` | 统一标记和关闭不活跃 PR，并维护 `stale` / `no-stale` 标签说明。 | `Chat`、`open-platform`、`UI`、`UniAuth`、`ModelRouter` |
 | `.github/workflows/golangci-lint.yml` | 统一 Go 静态检查，支持 LFS、CGO、子目录模块和 glob 变更过滤。 | `Chat`、`open-platform`、`UniAuth`、`Gateway`、`ModelRouter` |
@@ -64,11 +64,15 @@
    自动生成 Release notes，`--verify-tag` 要求 tag 已存在）；已有 draft 时直接使用；已 published 的 Release
    明确失败，不创建也不覆盖。
 3. 共享 workflow 校验 Release 必须为 draft 且 notes 非空，构建镜像并生成 `release-manifest.json`，
-   把 manifest 上传到该 draft Release，校验 asset 存在后再执行 `gh release edit --draft=false`
-   发布 draft。构建、上传或校验失败时 Release 保持 draft，不会留下已发布但缺少 manifest 的 Release。
-4. `workflow_dispatch` 手动补构建只允许作用于 draft Release。Release 已 published 时明确失败：
+   把 manifest 上传到该 draft Release；`publish` 模式校验 asset 存在后执行
+   `gh release edit --draft=false` 发布 draft。构建、上传或校验失败时 Release 保持 draft，
+   不会留下已发布但缺少 manifest 的 Release。
+4. 发布链路不依赖 `main` 的 CI，也不等待 push/PR 检查结果；`workflow_dispatch` 只执行 release job，
+   是否发布只由 tag、draft Release、build 和 manifest 校验决定。`main` CI 是 PR/合并门禁，
+   不是发布前置条件。
+5. `workflow_dispatch` 手动补构建只允许作用于 draft Release。Release 已 published 时明确失败：
    已有 manifest 时拒绝覆盖；缺少 manifest 时提示不可变限制并给出走新 tag draft 流程的操作方式。
-5. 带 `config/app` 的服务，`release-manifest.json` 包含镜像 digest、commit、迁移清单和配置快照
+6. 带 `config/app` 的服务，`release-manifest.json` 包含镜像 digest、commit、迁移清单和配置快照
    （schema/defaults/environments/sha256），禁止包含 `features`；配置快照只来自固定提交的 `config/app`。
 
 ## 权限消费清单
