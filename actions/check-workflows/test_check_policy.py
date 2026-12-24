@@ -46,7 +46,6 @@ jobs:
         errors = policy.validate(path, "CUHKSZ-ITSO-Dev/Chat")
         self.assertTrue(any("steps/run/shell" in e for e in errors))
         self.assertTrue(any("共享工作流" in e for e in errors))
-        self.assertTrue(any("唯一入口" in e for e in errors))
 
     def test_direct_external_action_is_rejected(self):
         path = self.write(".github/workflows/new.yml", """\
@@ -59,16 +58,43 @@ jobs:
         errors = policy.validate(path, "CUHKSZ-ITSO-Dev/Chat")
         self.assertTrue(any("只允许 uses" in e for e in errors))
 
-    def test_secondary_workflow_file_is_rejected(self):
+    def test_trigger_split_entry_is_allowed(self):
         path = self.write(".github/workflows/release.yml", """\
-name: Release
-on: release
+name: CI
+on:
+  workflow_dispatch:
 jobs:
   release:
+    name: 发布 Release
     uses: CUHKSZ-ITSO-Dev/.github/.github/workflows/release-service.yml@main
 """)
+        self.assertEqual(policy.validate(path, "CUHKSZ-ITSO-Dev/Chat"), [])
+
+    def test_job_level_event_skip_is_rejected(self):
+        path = self.write(".github/workflows/ci.yml", """\
+name: CI
+on:
+  pull_request:
+  schedule:
+    - cron: "0 9 * * *"
+jobs:
+  stale-pr:
+    name: PR
+    if: github.event_name == 'schedule'
+    uses: CUHKSZ-ITSO-Dev/.github/.github/workflows/stale-pr.yml@main
+""")
         errors = policy.validate(path, "CUHKSZ-ITSO-Dev/Chat")
-        self.assertTrue(any("唯一入口" in e for e in errors))
+        self.assertTrue(any("job 级 if" in e for e in errors))
+
+    def test_edited_pull_request_trigger_is_rejected(self):
+        for trigger in ("    types: [opened, edited]\n", "  pull_request: {types: [opened, edited]}\n"):
+            path = self.write(".github/workflows/ci.yml", "name: CI\non:\n" + trigger + """\
+jobs:
+  check:
+    uses: CUHKSZ-ITSO-Dev/.github/.github/workflows/pr-check.yml@main
+""")
+            errors = policy.validate(path, "CUHKSZ-ITSO-Dev/Chat")
+            self.assertTrue(any("edited" in e for e in errors), trigger)
 
     def test_release_workflow_rejects_release_event_trigger(self):
         path = self.write(".github/workflows/ci.yml", """\

@@ -13,8 +13,13 @@ INLINE_PATTERNS = (
     re.compile(r'^\s*run\s*:', re.M),
     re.compile(r'^\s*shell\s*:', re.M),
 )
+# 入口不得用 job 级 if 按事件跳过：GitHub 仍会生成 skipped 检查，且 skipped 会被 required check 视为通过。
+JOB_IF_PATTERN = re.compile(r'^\s+if\s*:', re.M)
+EDITED_TYPES_PATTERN = re.compile(r'^\s*types\s*:.*\bedited\b', re.M)
+EDITED_FLOW_PATTERN = re.compile(r'pull_request\s*:\s*\{[^\n}]*\bedited\b')
+EVENT_ACTION_PATTERN = re.compile(r'github\.event\.action\b')
 SHARED_WORKFLOW = "CUHKSZ-ITSO-Dev/.github/.github/workflows/"
-RELEASE_WORKFLOW_REFERENCES = ("release-service.yml", "release-uniauth.yml")
+RELEASE_WORKFLOW_REFERENCES = ("release-service.yml", "release-uniauth.yml", "release-sandbox.yml")
 
 
 def parse_on_triggers(text: str) -> tuple[set[str], bool]:
@@ -74,8 +79,12 @@ def validate(path: Path, repo: str) -> list[str]:
     rel = path.as_posix()
     text = path.read_text(encoding="utf-8", errors="ignore")
     errors = []
-    if not (rel == ".github/workflows/ci.yml" or rel.endswith("/.github/workflows/ci.yml")):
-        errors.append(f"{rel}: 业务仓库只能保留唯一入口 .github/workflows/ci.yml")
+    if JOB_IF_PATTERN.search(text):
+        errors.append(f"{rel}: 入口不得使用 job 级 if 按事件跳过；请按触发事件拆分入口")
+    if EDITED_TYPES_PATTERN.search(text) or EDITED_FLOW_PATTERN.search(text):
+        errors.append(f"{rel}: PR 入口不得监听 edited；共享检查不读取 PR 标题或描述")
+    if EVENT_ACTION_PATTERN.search(text):
+        errors.append(f"{rel}: 入口不得引用 github.event.action")
     if any(pattern.search(text) for pattern in INLINE_PATTERNS):
         errors.append(f"{rel}: 业务仓库工作流不得包含 steps/run/shell；请把逻辑迁入 .github 共享工作流")
     for match in re.finditer(r'^\s*uses\s*:\s*(\S+)', text, re.M):
