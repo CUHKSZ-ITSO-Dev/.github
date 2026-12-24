@@ -61,9 +61,9 @@
 
 1. 发版账号准备 SemVer tag（`vX.Y.Z` 或 `-rc.N`，不移动历史 tag），或在 `main` 上触发时留空 `release_tag`：
    共享 workflow 按最新正式 GitHub Release 的 patch+1 自动创建下一个 tag（例如 `v1.28.2` -> `v1.28.3`），
-   并在当前 `main` 提交创建 tag；非 `main` 自动生成会明确拒绝。通过业务仓库唯一入口
-   `.github/workflows/ci.yml` 的 `workflow_dispatch`（`release_tag` 可留空；带 `operation` 输入的入口选
-   `operation=release`）触发发布。调用仓库的 release job 必须授予 `contents: write`
+   并在当前 `main` 提交创建 tag；非 `main` 自动生成会明确拒绝。通过业务仓库发版入口
+   `.github/workflows/release.yml` 的 `workflow_dispatch`（`release_tag` 可留空）触发发布。
+   调用仓库的 release job 必须授予 `contents: write`
    （tag/draft 校验、上传 manifest、发布 draft 都需要）。发布体系只依赖 GitHub tag、Release 与 Actions。
    标签规则集不限制 `creation`（个人账号规则集不能给 GitHub Actions 加 Integration bypass），保留
    `update`/`deletion`/`non_fast_forward`/`required_signatures`；因此任何 write collaborator 都可创建新的
@@ -93,9 +93,14 @@
 - 消费仓库不再新增独立权限清单工作流；共享 `pr-check.yml` 按 `actions/permission-manifest/repositories.json`
   中的集中登记自动匹配仓库与服务。`Chat`、`UI`、`UniAuth`、`open-platform`、`Doubao-Speech-Service`、`Gateway`
   各自只维护根目录清单，不维护 CI 逻辑。
-- 业务仓库只保留唯一入口 `.github/workflows/ci.yml`，入口只能调用共享
-  `CUHKSZ-ITSO-Dev/.github/.github/workflows/` workflow，不得写 `steps`/`run`/`shell` 或引用外部动作；
-  `check-workflows` 对违反单一入口或内联逻辑的改动直接拒绝。
+- 业务仓库按触发事件保留最小入口：`ci.yml` 承载 PR/main 代码检查，`pr.yml` 承载 PR 规范检查，
+  `release.yml` 承载手动发版，`stale.yml` 承载定时维护；其他 PR 专用检查、镜像构建或平台操作按事件/操作
+  拆分为独立入口（如 `frontend.yml`、`preview-image.yml`、`ghcr-cleanup.yml`）。每个入口的
+  全部 job 都必须在该入口的触发下执行。入口只能调用共享
+  `CUHKSZ-ITSO-Dev/.github/.github/workflows/` workflow，不得写 `steps`/`run`/`shell`、引用外部动作
+  或在 job 级用 `if` 按事件跳过：GitHub 会为跳过的 job 生成 `skipped` 检查，且 `skipped` 会被
+  required check 视为通过。PR 触发类型固定为 `opened`、`synchronize`、`reopened`、`ready_for_review`，
+  不监听 `edited`（共享检查不读取 PR 标题或描述）。`check-workflows` 对违反上述规则的改动直接拒绝。
 - 源码中的能力常量、权限调用点、`FEATURE_IDS` 与 UniAuth 权限目录是自动提取来源；常量经跨文件解析，
   注释、测试目录与生成的文件目录不进入证据。
 - `Gateway` 的代理服务名来自运行配置，源码只能确定固定入口；`proxy_host_map` 中的服务名维护在
@@ -184,11 +189,11 @@ UI 全量 E2E 每引擎两片，核心车道与复用核心分片配置的定向
 
 ### 检查范围与等待时间
 
-- `Chat`、`UniAuth`、`open-platform`、`UI` 仅修改共享 CI 调用入口时，不再启动 Go 测试、lint、前端依赖安装或迁移数据库；PR 规范检查通过 actionlint 验证改动的工作流。检查名称保持不变，无相关改动的检查成功返回，避免 required check 一直等待。集中配置或共享执行器修改在本仓库运行配置、路径选择、提交规范、磁盘策略测试和 actionlint；修改实际测试行为后还须按受影响仓库验证完整测试。
+- `Chat`、`UniAuth`、`open-platform`、`UI` 仅修改共享 CI 调用入口时，不再启动 Go 测试、lint、前端依赖安装或迁移数据库；PR 规范检查通过 actionlint 验证改动的工作流。`ci.yml` 的改动仍按集中配置触发对应检查；只改 `pr.yml`、`release.yml`、`stale.yml` 不启动代码检查。检查名称保持不变，无相关改动的检查成功返回，避免 required check 一直等待。集中配置或共享执行器修改在本仓库运行配置、路径选择、提交规范、磁盘策略测试和 actionlint；修改实际测试行为后还须按受影响仓库验证完整测试。
 - Go 测试关注源码、模块依赖、工作区、迁移 SQL、测试夹具及仓库使用的嵌入资源；linter 配置仅触发 lint。UniAuth lint 不再因普通后端文档变化而运行。开启 `test-selection` 的仓库按 `go list` 依赖闭包（含 TestImports / XTestImports / go:embed / testdata 归属）选择受影响包执行测试；无法归属包目录的变更文件先在全部 Go 源码中查找带引号的路径字面量（`os.ReadFile` 等运行时读取），命中后以引用方包为种子；仍无归属的嵌套模块文件和 `selection-ignored-paths` 列出的无证据路径（文档、CI 配置等集中配置项）跳过，其余未映射文件一律回退全量。依赖、工作区、vendor 或证据不足均回退全量。Chat 的默认分支推送也启用定向选包，先核对推送前后提交和完整文件差异（包含删除和重命名前后路径）；普通快进推送能核对完整时按依赖闭包执行。其他仓库的推送及手动、定时触发继续跑全量。
 - PR 规范检查和本仓库配置检查使用 `ubuntu-slim`。提交消息沿用 commitlint 19 的 conventional 规则及仓库 `commitlint.config.mjs`，使用锁定的 npm 依赖缓存，去掉 Docker 镜像下载、完整 Git 历史和短任务资源采样。提交数量仍限制在 1–30 个，描述小节要求不变。
 - Go 测试在 PR 无相关改动时不 checkout 调用仓库代码；执行测试时使用浅 checkout。Go 缓存按工具链版本区分，编译缓存允许同键前缀回退以覆盖依赖升级场景，模块下载缓存按依赖锁定文件为键。数据库镜像在 checkout 后后台预拉取，就绪等待隐藏在 Go 安装与编译期间。Python 检查开启 uv 缓存。当前共享调用仓库的前端、Python 版本、命令和路径参数由集中配置管理，未登记调用方的旧参数继续兼容保留；Redis/RabbitMQ 集成测试继续需要完整 runner 和服务，不能改用 slim。
-- 各检查只取消同一 PR、同一调用工作流和同一入参组合的过期任务；push 不自动取消。调用共享 PR 检查的入口工作流应在自身顶层设置 `entry-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}` 并发组并仅在 PR 上取消：GitHub 对同一 PR 重复投递事件时，新运行先原子取消整轮旧运行，避免共享执行器内多个 job 并发组各自竞争取消而让两个运行都显示 cancelled；非 PR 事件以 `github.run_id` 隔离，不影响 main push 与其他手动运行。该顶层并发组受 GitHub reusable workflow 限制，只能由调用仓库的入口 workflow 声明，本仓库的 reusable workflow 无法替调用方注入。带参共享检查工作流（Go Test、golangci-lint、迁移、Docker 构建、前端、两种 Python 检查）的并发组统一以 `actions/concurrency-key` 对全部入参计算的调用指纹结尾：同一调用工作流以不同入参（如不同检查命令、浏览器、数据库、镜像、profile）多次调用时组不同、互不取消，入参不变的新提交仍按原组取代旧运行；指纹由各工作流前置的 `identity`（或既有计划 job 首步）计算，取代因此推迟该前置 job 的启动时长。push 事件上不同入参的调用也因组不同而并行执行，不再排队串行。Go Test 计划与分片按各自并发组取消，聚合 job 使用独立并发组；被取代运行的聚合不再写回失败结论，结果以最新运行为准。调用指纹契约由 `actions/ci-policy/test_shared_concurrency.py` 统一验证（含直接执行 action 脚本的行为测试），并发组不得改回手工枚举入参。GitHub 托管 runner 的排队仍由 GitHub 分配；`ubuntu-slim` 同样受账户并发限制，轻量化不能保证零等待。
+- 各检查只取消同一 PR、同一调用工作流和同一入参组合的过期任务；push 不自动取消。调用共享 PR 检查的入口工作流应在自身顶层设置 `entry-${{ github.workflow_ref }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}` 并发组并仅在 PR 上取消：`workflow_ref` 含入口文件路径，拆分的 `ci.yml`、`pr.yml` 各自成组、互不取消；GitHub 对同一 PR 重复投递事件时，新运行先原子取消整轮旧运行，避免共享执行器内多个 job 并发组各自竞争取消而让两个运行都显示 cancelled；非 PR 事件以 `github.run_id` 隔离，不影响 main push 与其他手动运行。该顶层并发组受 GitHub reusable workflow 限制，只能由调用仓库的入口 workflow 声明，本仓库的 reusable workflow 无法替调用方注入。带参共享检查工作流（Go Test、golangci-lint、迁移、Docker 构建、前端、两种 Python 检查）的并发组统一以 `actions/concurrency-key` 对全部入参计算的调用指纹结尾：同一调用工作流以不同入参（如不同检查命令、浏览器、数据库、镜像、profile）多次调用时组不同、互不取消，入参不变的新提交仍按原组取代旧运行；指纹由各工作流前置的 `identity`（或既有计划 job 首步）计算，取代因此推迟该前置 job 的启动时长。push 事件上不同入参的调用也因组不同而并行执行，不再排队串行。Go Test 计划与分片按各自并发组取消，聚合 job 使用独立并发组；被取代运行的聚合不再写回失败结论，结果以最新运行为准。调用指纹契约由 `actions/ci-policy/test_shared_concurrency.py` 统一验证（含直接执行 action 脚本的行为测试），并发组不得改回手工枚举入参。GitHub 托管 runner 的排队仍由 GitHub 分配；`ubuntu-slim` 同样受账户并发限制，轻量化不能保证零等待。
 
 Go Test 使用每任务独立、有容量限制的临时缓存，避免恢复大型 Actions 缓存导致磁盘耗尽。Actions 在空间不足时一次性深度清理：完整的 SDK 清单、`/opt/hostedtoolcache`（保留 Go 工具链）以及与测试无关的预装 Docker 镜像，不做「清到刚好够」的截断；恢复编译缓存与模块下载缓存之后、编译空间检查之前再次执行同样的清理，因为缓存恢复、工具链下载和后台镜像拉取发生在首轮清理之后。不恢复体积更大的模块解压目录——下载缓存按内容寻址，解压仍在本地完成。Go Test 缓存以操作系统、架构、Go 版本和依赖锁定文件为键，不再为每个提交 SHA 上传一份相同依赖及编译缓存；分片场景按分片编号区分后缀并允许同键前缀回退。依赖未变且缓存命中时不重复保存；Go 仍根据源码及编译参数判断哪些包需要重新编译。新缓存键不回退到旧的大型缓存。Git LFS 缓存按所需文件的对象 OID 集合生成键，Go Test 与 lint 复用相同二进制对象，普通代码变更不再制造重复 LFS 缓存。PR 缓存仍受 GitHub 分支作用域限制，无法在不同 PR 之间任意共享；不通过增加工作流、付费 runner 或提高缓存上限绕过这个限制。
 

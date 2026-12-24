@@ -387,7 +387,7 @@
             "node-version": "22",
             "package-manager": "npm",
             "cache-dependency-path": "resource/template/login-page/package-lock.json",
-            "changed-paths": "resource/template/login-page/**\ninternal/service/auth/login/**\n.github/workflows/ci.yml\n",
+            "changed-paths": "resource/template/login-page/**\ninternal/service/auth/login/**\n.github/workflows/frontend.yml\n",
             "install-command": "npm ci",
             "check-command": "PARCEL_WORKERS=0 npm run build && git diff --exit-code -- ../../../internal/service/auth/login && git status --porcelain -- ../../../internal/service/auth/login | (! grep .)"
           },
@@ -396,7 +396,7 @@
             "node-version": "22",
             "package-manager": "npm",
             "cache-dependency-path": "resource/template/login-legacy/package-lock.json",
-            "changed-paths": "resource/template/login-legacy/**\ninternal/service/auth/login-legacy/**\n.github/workflows/ci.yml\n",
+            "changed-paths": "resource/template/login-legacy/**\ninternal/service/auth/login-legacy/**\n.github/workflows/frontend.yml\n",
             "install-command": "npm ci",
             "check-command": "PARCEL_WORKERS=0 npm run build && git diff --exit-code -- ../../../internal/service/auth/login-legacy && git status --porcelain -- ../../../internal/service/auth/login-legacy | (! grep .)"
           }
