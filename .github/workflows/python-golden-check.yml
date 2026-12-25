@@ -39,11 +39,14 @@ jobs:
           persist-credentials: false
 
       - name: 启动 Tika
+        env:
+          TIKA_CONFIG: ${{ inputs.tika-config }}
+          TIKA_IMAGE: ${{ inputs.tika-image }}
         run: |
           set -euo pipefail
           docker run -d --name tika -p 9998:9998 \
-            -v "$PWD/${{ inputs.tika-config }}:/config/tika-config.json:ro" \
-            "${{ inputs.tika-image }}" \
+            -v "$PWD/$TIKA_CONFIG:/config/tika-config.json:ro" \
+            "$TIKA_IMAGE" \
             -c /config/tika-config.json -h 0.0.0.0 -p 9998
           for i in $(seq 1 60); do
             curl -sf --max-time 3 http://127.0.0.1:9998/version && break
@@ -66,10 +69,14 @@ jobs:
           done <<< "$ENV_VARS"
 
       - name: 建立环境
-        run: ${{ inputs.sync-command }}
+        env:
+          SYNC_COMMAND: ${{ inputs.sync-command }}
+        run: bash -euo pipefail -c "$SYNC_COMMAND"
 
       - name: 执行基线比对
-        run: ${{ inputs.check-command }}
+        env:
+          CHECK_COMMAND: ${{ inputs.check-command }}
+        run: bash -euo pipefail -c "$CHECK_COMMAND"
 
       - name: 失败时打印 Tika 日志
         if: failure()

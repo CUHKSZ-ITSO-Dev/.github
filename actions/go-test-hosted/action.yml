@@ -223,6 +223,16 @@ runs:
 
       shell: bash
       run: python3 "$GITHUB_ACTION_PATH/capture.py"
+    - name: 扫描 Go 依赖漏洞
+      if: inputs.cache-suffix == '-shard-1'
+      working-directory: ${{ fromJSON(inputs.policy-json).working-directory }}
+      env:
+        GOVULNCHECK_VERSION: v1.11.0
+      shell: bash
+      run: |
+        set -euo pipefail
+        go install "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}"
+        "$(go env GOPATH)/bin/govulncheck" ./...
     - name: 启动 PostgreSQL
       if: fromJSON(inputs.policy-json).database-kind == 'postgres'
       env:

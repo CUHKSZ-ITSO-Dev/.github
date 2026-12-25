@@ -150,12 +150,14 @@
         "database-kind": "sqlserver",
         "database-name": "chat_migration_check",
         "migration-dir": "manifest/sql/mssql",
-        "migration-path-pattern": "^(manifest/sql/mssql/|internal/service/migration/|internal/cmd/migrate_cmd\\.go$|main\\.go$|go\\.mod$|go\\.sum$|scripts/check_migrations\\.sh$)",
+        "migration-path-pattern": "^(manifest/sql/mssql/|internal/service/migration/|internal/cmd/migrate_cmd\\.go$|main\\.go$|go\\.mod$|go\\.sum$|scripts/check_migrations\\.sh$|scripts/assert_mssql_schema\\.sql$)",
         "migration-tags": "sqlserver",
         "migrate-version": "v4.19.1",
         "go-version-file": "go.mod",
         "go-cache-dependency-path": "go.sum",
         "app-database-name": "chat_migration_app_check",
+        "check-git-attrs": true,
+        "schema-contract": "scripts/assert_mssql_schema.sql",
         "binary-check-command": "go test ./internal/service/migration -run TestUpWithGoFrameDefaultConnection -count=1 -v\n"
       },
       "go-test": {
@@ -173,6 +175,7 @@
       },
       "migration-files": {
         "directory": "manifest/sql/mssql",
+        "dialect": "sqlserver",
         "entry": "pr-check"
       }
     },
@@ -195,6 +198,7 @@
         "prepare-command": "# 单 runner 分片模式按 GO_TEST_GROUP_INDEX 派生独立库名，普通模式为空串、行为不变。\nGROUP_SUFFIX=\"${GO_TEST_GROUP_INDEX:+_g${GO_TEST_GROUP_INDEX}}\"\nDB=\"uniauth_go_test${GROUP_SUFFIX}\"\nFILTER_DB=\"uniauth_filter_test${GROUP_SUFFIX}\"\nMIGRATION_DB=\"uniauth_migration_test${GROUP_SUFFIX}\"\ncat > manifest/config/config.yaml <<YAML\nserver:\n  port: 8004\n  openapipath: \"/api.json\"\n  swaggerpath: \"/swagger\"\nlogger:\n  level: \"debug\"\n  stdout: true\ndatabase:\n  default:\n    link: \"pgsql:postgres:postgres@tcp(localhost:5432)/${DB}\"\n    timezone: \"Asia/Shanghai\"\n    createdAt: \"created_at\"\n    updatedAt: \"updated_at\"\n    debug: false\n  readonly:\n    link: \"pgsql:postgres:postgres@tcp(localhost:5432)/${DB}\"\n    timezone: \"Asia/Shanghai\"\n    createdAt: \"created_at\"\n    updatedAt: \"updated_at\"\ncasbin:\n  default:\n    link: \"postgresql://postgres:postgres@localhost:5432/${DB}?sslmode=disable\"\n    database: \"${DB}\"\n    watcher:\n      link: \"host=localhost port=5432 user=postgres password=postgres dbname=${DB} sslmode=disable\"\nuniauth:\n  account: test\n  password: test\nopenai:\n  apiKey: test\n  baseURL: \"http://127.0.0.1:8000/v1\"\n  model: test\nmcp:\n  port: 8080\njaeger:\n  serviceName: uniauth-gf\n  endpoint: \"\"\n  traceToken: \"\"\nittools:\n  namespace: test\n  cronjobName: test\ns3:\n  endpoint: http://127.0.0.1:9000\n  account: test\n  password: test\n  bucket: test\n  region: \"us-east-1\"\n  forcePathStyle: true\ndashboard:\n  providers: []\nYAML\n# 单 runner 模式下容器只建基础库，分片库需显式创建；普通模式下与 POSTGRES_DB 重名而跳过。\nPGPASSWORD=postgres psql -h localhost -U postgres -d postgres -c \"CREATE DATABASE ${DB}\" || true\ngo run ./cmd/migrate up\n# 反馈记录和策略撤权测试复用已迁移业务库，使用独立记录及临时策略表。\necho \"FEEDBACK_TEST_LINK=pgsql:postgres:postgres@tcp(localhost:5432)/${DB}\" >> \"$GITHUB_ENV\"\necho \"PGADAPTER_TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/${DB}?sslmode=disable\" >> \"$GITHUB_ENV\"\n# 必须紧跟迁移且位于任何账单写入之前，保证验收库为空并验证空集合 API 契约。\nDASHBOARD_EMPTY_DATABASE_TEST=1 go test ./internal/service/dashboard -run TestEmptyBillingCollections -count=1\n# 让配额池的数据库集成测试跑起来：它们靠该变量做门控，不设置就整体 skip。\n# prepare 与「运行 Go 测试」是同一个 job 的相邻两步，写进 $GITHUB_ENV 即可传递。\necho \"QUOTA_POOL_TEST_LINK=pgsql:postgres:postgres@tcp(localhost:5432)/${DB}\" >> \"$GITHUB_ENV\"\n# 实体筛选、排序与 API key 筛选集成测试要求 uniauth_filter_ 前缀的独立库（代码守卫拒绝复用业务测试库），先建库并对其执行完整迁移。\nPGPASSWORD=postgres psql -h localhost -U postgres -d postgres -c \"CREATE DATABASE ${FILTER_DB} TEMPLATE ${DB}\"\necho \"ENTITY_FILTER_TEST_LINK=pgsql:postgres:postgres@tcp(localhost:5432)/${FILTER_DB}\" >> \"$GITHUB_ENV\"\n# 权限组、权限点与公告数据库回归测试的显式开关；CI 缺失时测试直接失败。\necho \"UNIAUTH_DATABASE_TEST=1\" >> \"$GITHUB_ENV\"\n# 迁移测试会执行 down/up、dirty 恢复和并发索引验证，必须使用独立数据库，避免与\n# go test 并行运行的业务包互相改写 schema。\nPGPASSWORD=postgres psql -h localhost -U postgres -d postgres \\\n  -c \"CREATE DATABASE ${MIGRATION_DB}\"\necho \"MIGRATION_TEST_GOFRAME_LINK=pgsql:postgres:postgres@tcp(localhost:5432)/${MIGRATION_DB}\" >> \"$GITHUB_ENV\"\necho \"MIGRATION_TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/${MIGRATION_DB}?sslmode=disable\" >> \"$GITHUB_ENV\"\n# watcher 重连与 KPI 集成测试必须实际执行，不能只依赖包级绿色结果。\necho \"PSQL_WATCHER_TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/${DB}?sslmode=disable\" >> \"$GITHUB_ENV\"\necho \"DASHBOARD_TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/${DB}?sslmode=disable\" >> \"$GITHUB_ENV\"\n",
         "minimum-free-disk-gib": 8,
         "test-selection": true,
+        "test-selection-on-push": true,
         "test-shards": 3,
         "selection-ignored-paths": "**/docs/**\n**/*.md\n*.md\n.github/**\nLICENSE*\n.gitignore\n**/.golangci.yml\n**/.golangci.yaml\n**/Dockerfile\nDockerfile\n.dockerignore\n**/*.code-workspace\nuniauth-vite/**\n",
         "single-runner": false
@@ -210,15 +214,18 @@
         "database-name": "uniauth_migration_check",
         "working-directory": "uniauth-gf",
         "migration-dir": "manifest/sql/postgres",
-        "migration-path-pattern": "^(uniauth-gf/manifest/sql/postgres/|uniauth-gf/internal/service/migration/|uniauth-gf/cmd/migrate/|uniauth-gf/main\\.go$|uniauth-gf/go\\.mod$|uniauth-gf/go\\.sum$|scripts/check_migrations\\.sh$)",
+        "migration-path-pattern": "^(uniauth-gf/manifest/sql/postgres/|uniauth-gf/internal/service/migration/|uniauth-gf/cmd/migrate/|uniauth-gf/main\\.go$|uniauth-gf/go\\.mod$|uniauth-gf/go\\.sum$|scripts/check_migrations\\.sh$|scripts/assert_postgres_schema\\.sql$)",
         "migration-tags": "postgres",
         "go-version-file": "uniauth-gf/go.mod",
         "go-cache-dependency-path": "uniauth-gf/go.sum",
         "app-database-name": "uniauth_migration_app_check",
+        "check-git-attrs": true,
+        "schema-contract": "scripts/assert_postgres_schema.sql",
         "binary-check-command": "cat > manifest/config/config.yaml <<'YAML'\nserver:\n  port: 8004\nlogger:\n  level: \"debug\"\n  stdout: true\ndatabase:\n  default:\n    link: \"pgsql:postgres:postgres@tcp(localhost:5432)/uniauth_migration_app_check\"\n    timezone: \"Asia/Shanghai\"\n    createdAt: \"created_at\"\n    updatedAt: \"updated_at\"\n    debug: false\nYAML\ngo run ./cmd/migrate version\ngo run ./cmd/migrate status\ngo run ./cmd/migrate up\ngo run ./cmd/migrate status\n"
       },
       "migration-files": {
         "directory": "uniauth-gf/manifest/sql/postgres",
+        "dialect": "postgres",
         "entry": "pr-check"
       }
     },
@@ -232,6 +239,7 @@
         "cgo-library-dir": "lib/linux-amd64",
         "prepare-command": "cat > manifest/config/config.yaml <<'YAML'\nserver:\n  httpPort: 8032\n  openapiPath: \"/api.json\"\n  swaggerPath: \"/swagger\"\nlogger:\n  level: \"debug\"\n  stdout: true\ndatabase:\n  default:\n    link: \"pgsql:postgres:postgres@tcp(localhost:5432)/open_platform_go_test\"\n    timezone: \"Asia/Shanghai\"\n    createdAt: \"created_at\"\n    updatedAt: \"updated_at\"\n    debug: false\nclient:\n  uniauth:\n    url: \"http://127.0.0.1:8004\"\njaeger:\n  serviceName: \"open-platform\"\n  endpoint: \"\"\n  traceToken: \"\"\nYAML\n# 绑定集合整体替换与并发回归使用专用测试库内的独立 schema。\necho \"BINDINGS_TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/open_platform_go_test?sslmode=disable\" >> \"$GITHUB_ENV\"\n",
         "test-selection": true,
+        "test-selection-on-push": true,
         "test-shards": 3
       },
       "golangci-lint": {
@@ -262,6 +270,7 @@
       },
       "migration-files": {
         "directory": "manifest/sql/postgres",
+        "dialect": "postgres",
         "entry": "pr-check"
       }
     },
@@ -363,6 +372,7 @@
     "CUHKSZ-ITSO-Dev/Doubao-Speech-Service": {
       "migration-files": {
         "directory": "migrations/postgres",
+        "dialect": "postgres",
         "entry": "go-test"
       },
       "go-test": {
@@ -372,7 +382,8 @@
         "database-kind": "postgres",
         "database-name": "doubao_migration_test_ci",
         "prepare-command": "echo \"DOUBAO_MIGRATION_TEST_DSN=pgsql:postgres:postgres@tcp(localhost:5432)/doubao_migration_test_ci\" >> \"$GITHUB_ENV\"\n",
-        "test-selection": true
+        "test-selection": true,
+        "test-selection-on-push": true
       }
     },
     "CUHKSZ-ITSO-Dev/Gateway": {
@@ -411,6 +422,8 @@
             "go-version-file": "dashboard/backend/go.mod",
             "cache-dependency-path": "dashboard/backend/go.sum",
             "test-flags": "-timeout 30m",
+            "test-selection": true,
+            "test-selection-on-push": true,
             "changed-paths": "dashboard/backend/**\ndashboard/wasm/**\ndashboard/backend/go.mod\ndashboard/backend/go.sum\nsrc/semantic-router/**\ngo.mod\nconfig/**\n"
           },
           "operator": {
@@ -418,6 +431,8 @@
             "go-version-file": "deploy/operator/go.mod",
             "cache-dependency-path": "deploy/operator/go.sum",
             "test-flags": "-timeout 15m",
+            "test-selection": true,
+            "test-selection-on-push": true,
             "changed-paths": "deploy/operator/**\ndeploy/operator/go.mod\ndeploy/operator/go.sum\nsrc/semantic-router/**\ngo.mod\nconfig/**\n"
           },
           "router": {
@@ -425,6 +440,8 @@
             "go-version-file": "src/semantic-router/go.mod",
             "cache-dependency-path": "src/semantic-router/go.sum",
             "test-flags": "-timeout 30m",
+            "test-selection": true,
+            "test-selection-on-push": true,
             "changed-paths": "src/semantic-router/**\ngo.mod\nsrc/semantic-router/go.mod\nsrc/semantic-router/go.sum\nconfig/**\ntools/codegen/**\ntools/docker/**\n"
           }
         }

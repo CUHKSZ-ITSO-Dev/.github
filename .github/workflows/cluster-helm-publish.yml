@@ -50,12 +50,14 @@ jobs:
 
       - name: Package chart
         if: steps.plan.outputs.publish == 'true'
+        env:
+          CHART: ${{ inputs.chart }}
         run: |
           set -euo pipefail
           mkdir -p dist
-          if [ "${{ inputs.chart }}" = "gpt-platform" ]; then
+          if [ "$CHART" = "gpt-platform" ]; then
             bash scripts/package_gpt_platform_env_charts.sh --output-dir dist
-          elif [ "${{ inputs.chart }}" = "gpt-delivery-pipeline" ]; then
+          elif [ "$CHART" = "gpt-delivery-pipeline" ]; then
             helm package gpt-delivery-pipeline --destination dist
           else
             helm package gpt-shared-ai --destination dist

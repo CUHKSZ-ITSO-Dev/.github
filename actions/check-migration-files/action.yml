@@ -17,6 +17,19 @@ runs:
       env:
         CHECK_ENTRY: ${{ inputs.entry }}
       run: python3 "$GITHUB_ACTION_PATH/check.py" --configure
+    - name: 安装 squawk
+      if: steps.config.outputs.enabled == 'true' && steps.config.outputs.dialect == 'postgres'
+      shell: bash
+      run: |
+        set -euo pipefail
+        tool_dir="$RUNNER_TEMP/squawk"
+        mkdir -p "$tool_dir"
+        cd "$tool_dir"
+        base=https://github.com/sbdchd/squawk/releases/download/v2.77.0
+        curl --fail --silent --show-error --location --retry 3 "$base/squawk-linux-x64" -o squawk
+        echo "375bf3d208936ea3832a940fbf487f9651d66504b110a8b68cb9619af37d8d77  squawk" | sha256sum --check
+        chmod +x squawk
+        echo "$tool_dir" >> "$GITHUB_PATH"
     - uses: actions/checkout@v7.0.1
       if: steps.config.outputs.enabled == 'true' && inputs.checkout == 'true'
       with:

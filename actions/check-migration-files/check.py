@@ -3,18 +3,32 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 
 
 FILENAME = re.compile(r"([0-9]{6})_([a-z0-9]+(?:_[a-z0-9]+)*)\.(up|down)\.sql")
+DIALECTS = {'postgres', 'sqlserver'}
+# 只保留阻塞/锁风险规则，排除与现有迁移风格冲突的纯风格规则。
+SQUAWK_EXCLUDED_RULES = ','.join([
+    'prefer-bigint-over-int', 'prefer-bigint-over-smallint', 'prefer-identity',
+    'prefer-robust-stmts', 'prefer-text-field', 'prefer-timestamptz',
+])
+SQUAWK_PG_VERSION = '18.0'
+BLOCKING_OVERRIDE = re.compile(r'--\s*migration-lint:\s*allow-blocking\b', re.I)
 
 
 def configuration(repository, entry):
     policy = json.loads((Path(__file__).parents[1] / 'ci-policy/policy.json').read_text())
     repositories = {key.casefold(): value for key, value in policy['repositories'].items()}
     config = repositories.get(repository.casefold(), {}).get('migration-files', {})
-    return config if config.get('entry') == entry else None
+    if config.get('entry') != entry:
+        return None
+    dialect = config.get('dialect', 'postgres')
+    if dialect not in DIALECTS:
+        raise ValueError(f'迁移检查方言配置无效：{dialect}')
+    return config | {'dialect': dialect}
 
 
 def validate(directory):
@@ -68,11 +82,70 @@ def protect_history(workspace, directory, base):
                 raise ValueError(f'历史迁移不能删除、改名或改写：{path}')
 
 
+def strip_sql_comments(sql):
+    sql = re.sub(r'/\*.*?\*/', ' ', sql, flags=re.S)
+    return re.sub(r'--[^\n]*', ' ', sql)
+
+
+def sqlserver_blocking_issues(sql):
+    if BLOCKING_OVERRIDE.search(sql):
+        return []
+    text = strip_sql_comments(sql)
+    issues = []
+    for match in re.finditer(
+            r'\bCREATE\s+(?:UNIQUE\s+)?(?:CLUSTERED\s+|NONCLUSTERED\s+)?INDEX\b', text, re.I):
+        end = text.find(';', match.start())
+        statement = text[match.start():end if end != -1 else len(text)]
+        if not re.search(r'\bONLINE\s*=\s*ON\b', statement, re.I):
+            issues.append('CREATE INDEX 未指定 WITH (ONLINE = ON)')
+    if re.search(r'\bDROP\s+INDEX\b', text, re.I):
+        issues.append('DROP INDEX 会阻塞读写')
+    if re.search(r'\bALTER\s+TABLE\b[^;]*?\bALTER\s+COLUMN\b', text, re.I | re.S):
+        issues.append('ALTER TABLE ... ALTER COLUMN 会扫描并阻塞表')
+    if re.search(r'\bTRUNCATE\s+TABLE\b', text, re.I):
+        issues.append('TRUNCATE TABLE 会持有排他锁')
+    return issues
+
+
+def changed_up_files(workspace, directory, base):
+    if base is None:
+        return sorted(path.relative_to(workspace).as_posix()
+                      for path in (workspace / directory).glob('*.up.sql'))
+    changed = git(workspace, 'diff', '--name-only', '--diff-filter=AMR', f'{base}...HEAD', '--', directory)
+    return [path for path in changed.splitlines() if path.endswith('.up.sql')]
+
+
+def lint_migrations(workspace, files, dialect):
+    if not files:
+        return
+    if dialect == 'postgres':
+        squawk = os.environ.get('SQUAWK_BIN') or shutil.which('squawk')
+        if not squawk:
+            raise ValueError('缺少 squawk，无法检查 PostgreSQL 迁移的锁表风险')
+        result = subprocess.run([
+            squawk, '--reporter=gcc', f'--pg-version={SQUAWK_PG_VERSION}',
+            f'--exclude={SQUAWK_EXCLUDED_RULES}', *[str(workspace / path) for path in files],
+        ], capture_output=True, text=True)
+        if result.returncode:
+            detail = (result.stdout + result.stderr).strip()
+            raise ValueError('PostgreSQL 迁移未通过锁表/阻塞风险检查（确需豁免时在迁移内加 `-- squawk-ignore-file` 并说明原因）：\n' + detail)
+        return
+    for path in files:
+        source = workspace / path
+        if not source.is_file():
+            raise ValueError(f'变更的迁移文件不存在：{path}')
+        issues = sqlserver_blocking_issues(source.read_text())
+        if issues:
+            raise ValueError(f'SQL Server 迁移存在锁表风险：{path}：' + '；'.join(issues) +
+                             '（确需豁免时在迁移内加 `-- migration-lint: allow-blocking` 并说明原因）')
+
+
 def main():
     config = configuration(os.environ['GITHUB_REPOSITORY'], os.environ['CHECK_ENTRY'])
     if '--configure' in sys.argv:
         with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
             output.write(f'enabled={str(bool(config)).lower()}\n')
+            output.write(f"dialect={(config or {}).get('dialect', '')}\n")
         return
     if not config:
         return
@@ -80,10 +153,16 @@ def main():
     directory = config['directory']
     count = validate(workspace / directory)
     event = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text())
+    base = None
     if 'pull_request' in event:
-        protect_history(workspace, directory, event['pull_request']['base']['sha'])
+        base = event['pull_request']['base']['sha']
     elif os.environ['GITHUB_EVENT_NAME'] == 'push' and event.get('before', '').strip('0'):
-        protect_history(workspace, directory, event['before'])
+        base = event['before']
+    if base:
+        protect_history(workspace, directory, base)
+        lint_migrations(workspace, changed_up_files(workspace, directory, base), config['dialect'])
+    else:
+        print('无历史基线提交，跳过迁移 SQL 锁表风险检查（手动触发或新分支）。')
     print(f'迁移文件检查通过：{directory}，共 {count} 个版本')
 
 

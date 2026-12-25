@@ -90,6 +90,17 @@ class WorkflowContractTest(unittest.TestCase):
                 expression = expression.replace('&&', ' and ').replace('||', ' or ')
                 self.assertEqual(eval(expression, {'__builtins__': {}}, {}), expected)
 
+    def test_workflow_security_audit_is_central_and_pinned(self):
+        source = (ROOT / '.github/workflows/ci-policy-check.yml').read_text()
+        self.assertIn('zizmor-x86_64-unknown-linux-gnu.tar.gz', source)
+        self.assertIn('sha256sum --check', source)
+        self.assertIn('.github/zizmor.yml', source)
+        action = (ROOT / 'actions/check-workflows/action.yml').read_text()
+        self.assertIn('zizmor-x86_64-unknown-linux-gnu.tar.gz', action)
+        self.assertIn('sha256sum --check', action)
+        self.assertEqual((ROOT / 'actions/check-workflows/zizmor.yml').read_text(),
+                         (ROOT / '.github/zizmor.yml').read_text())
+
     def test_frontend_browser_steps_require_selected_browser_environment(self):
         source = (ROOT / '.github/workflows/frontend-check.yml').read_text()
         blocks = {}

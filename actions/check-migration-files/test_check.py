@@ -35,7 +35,8 @@ class MigrationFilesTest(unittest.TestCase):
             event.write_text(json.dumps({}))
             env = dict(os.environ, GITHUB_REPOSITORY='CUHKSZ-ITSO-Dev/UniAuth',
                        CHECK_ENTRY='pr-check', GITHUB_WORKSPACE=root,
-                       GITHUB_EVENT_PATH=str(event), GITHUB_EVENT_NAME='workflow_dispatch')
+                       GITHUB_EVENT_PATH=str(event), GITHUB_EVENT_NAME='workflow_dispatch',
+                       SQUAWK_BIN='true')
             for version, expected in [('000001', 0), ('000003', 1)]:
                 for path in directory.iterdir():
                     path.unlink()
@@ -79,6 +80,38 @@ class MigrationFilesTest(unittest.TestCase):
             (directory / '000001_init.up.sql').symlink_to('outside.sql')
             with self.assertRaisesRegex(ValueError, '类型'):
                 check.validate(directory)
+
+    def test_sqlserver_blocking_rules_allow_online_and_override(self):
+        self.assertEqual(check.sqlserver_blocking_issues(
+            'CREATE INDEX idx_a ON t (a) WITH (ONLINE = ON);'), [])
+        self.assertTrue(check.sqlserver_blocking_issues('CREATE INDEX idx_a ON t (a);'))
+        self.assertTrue(check.sqlserver_blocking_issues('DROP INDEX idx_a ON t;'))
+        self.assertTrue(check.sqlserver_blocking_issues('ALTER TABLE t ALTER COLUMN a INT NOT NULL;'))
+        self.assertTrue(check.sqlserver_blocking_issues('TRUNCATE TABLE t;'))
+        self.assertEqual(check.sqlserver_blocking_issues(
+            '-- migration-lint: allow-blocking 已评估低峰执行\nCREATE INDEX idx_a ON t (a);'), [])
+        self.assertEqual(check.sqlserver_blocking_issues(
+            '-- CREATE INDEX idx_a ON t (a);'), [])
+
+    def test_lint_checks_only_changed_up_files_and_dialect(self):
+        with tempfile.TemporaryDirectory() as root:
+            workspace = Path(root)
+            directory = workspace / 'sql'
+            directory.mkdir()
+            for name in ['000001_init.up.sql', '000001_init.down.sql']:
+                (directory / name).write_text('SELECT 1;')
+            with patch.object(check, 'git', return_value='sql/000001_init.up.sql\nsql/000001_init.down.sql\n'):
+                self.assertEqual(check.changed_up_files(workspace, 'sql', 'a' * 40), ['sql/000001_init.up.sql'])
+            with patch.dict(os.environ, {'SQUAWK_BIN': 'squawk'}), \
+                    patch.object(check.subprocess, 'run', return_value=subprocess.CompletedProcess([], 1, 'bad', '')) as run:
+                with self.assertRaisesRegex(ValueError, 'squawk'):
+                    check.lint_migrations(workspace, ['sql/000001_init.up.sql'], 'postgres')
+                self.assertIn('squawk', run.call_args[0][0][0])
+            (directory / '000002_bad.up.sql').write_text('CREATE INDEX idx_a ON t (a);')
+            with self.assertRaisesRegex(ValueError, 'SQL Server'):
+                check.lint_migrations(workspace, ['sql/000002_bad.up.sql'], 'sqlserver')
+            self.assertEqual(check.configuration('CUHKSZ-ITSO-Dev/Chat', 'pr-check')['dialect'], 'sqlserver')
+            self.assertEqual(check.configuration('CUHKSZ-ITSO-Dev/UniAuth', 'pr-check')['dialect'], 'postgres')
 
     def test_all_four_sql_repositories_use_the_existing_ci_entry(self):
         for repo, entry, directory in [

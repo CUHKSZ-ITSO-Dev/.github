@@ -147,11 +147,15 @@ jobs:
 
       - name: 安装依赖
         working-directory: ${{ inputs.working-directory }}
-        run: ${{ inputs.install-command }}
+        env:
+          INSTALL_COMMAND: ${{ inputs.install-command }}
+        run: bash -euo pipefail -c "$INSTALL_COMMAND"
 
       - name: 构建前端
         working-directory: ${{ inputs.working-directory }}
-        run: ${{ inputs.build-command }}
+        env:
+          BUILD_COMMAND: ${{ inputs.build-command }}
+        run: bash -euo pipefail -c "$BUILD_COMMAND"
 
       - name: 生成版本数据
         if: inputs.version-page-enabled

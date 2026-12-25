@@ -32,18 +32,17 @@ class PolicyTest(unittest.TestCase):
         self.assertIn('**/*.go', result['changed-paths'])
         self.assertTrue(result['clean-unused-sdks'])
 
-    def test_push_test_selection_is_an_explicit_chat_setting(self):
+    def test_push_test_selection_is_enabled_for_every_go_repository(self):
         for repo, config in self.policy['repositories'].items():
             if 'go-test' not in config:
                 continue
             profiles = config['go-test'].get('profiles') or {'': ''}
             for profile in profiles:
                 with self.subTest(repo=repo, profile=profile):
-                    expected = repo == 'CUHKSZ-ITSO-Dev/Chat'
                     result = resolve(repo, 'go-test',
-                                     {'test-selection-on-push': not expected}, self.policy,
+                                     {'test-selection-on-push': False}, self.policy,
                                      '' if profile == '' else profile)
-                    self.assertIs(result['test-selection-on-push'], expected)
+                    self.assertIs(result['test-selection-on-push'], True)
 
     def test_disk_headroom_is_central_and_repository_specific(self):
         for repo, expected in [('Chat', 20), ('open-platform', 20), ('UniAuth', 8)]:

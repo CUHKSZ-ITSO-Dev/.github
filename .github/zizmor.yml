@@ -1,0 +1,6 @@
+# 外部 Action 按集中契约固定到完整版本号（如 v7.0.1），允许 tag-pin 而不是 SHA-pin。
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        "*": ref-pin
