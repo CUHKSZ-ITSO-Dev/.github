@@ -34,7 +34,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -55,7 +55,7 @@ jobs:
           done
 
       - name: 安装 uv
-        uses: astral-sh/setup-uv@v10.4.2
+        uses: astral-sh/setup-uv@main
 
       - name: 加载环境变量
         if: inputs.env-vars != ''

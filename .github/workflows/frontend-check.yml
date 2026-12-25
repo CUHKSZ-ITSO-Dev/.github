@@ -110,7 +110,7 @@ jobs:
           always-run-paths: ${{ steps.policy.outputs.always-run-paths }}
           predicate-quantifier: ${{ steps.policy.outputs.predicate-quantifier }}
 
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7
         if: steps.plan.outputs.run == 'true' && github.event_name != 'push'
         with:
           persist-credentials: false
@@ -183,20 +183,20 @@ jobs:
         with:
           phase: start
 
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7
         if: needs.plan.outputs.run == 'true'
         with:
           persist-credentials: false
 
       - name: 安装 pnpm
         if: needs.plan.outputs.run == 'true' && needs.plan.outputs.dependencies-required != 'false' && steps.policy.outputs.package-manager == 'pnpm'
-        uses: pnpm/action-setup@v6.1.1
+        uses: pnpm/action-setup@v6
         with:
           version: ${{ steps.policy.outputs.pnpm-version }}
 
       - name: 安装 Node.js
         if: needs.plan.outputs.run == 'true' && needs.plan.outputs.dependencies-required != 'false'
-        uses: actions/setup-node@v7.2.0
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ steps.policy.outputs.node-version }}
           cache: ${{ steps.policy.outputs.package-manager }}
@@ -251,7 +251,7 @@ jobs:
 
       - name: 保存浏览器测试报告
         if: always() && !cancelled() && needs.plan.outputs.run == 'true' && needs.plan.outputs.browser-required == 'true'
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@v7
         with:
           name: frontend-${{ inputs.check-profile || inputs.playwright-browsers || 'default' }}-report-${{ matrix.index }}
           path: |
@@ -261,7 +261,7 @@ jobs:
 
       - name: 保存浏览器失败证据
         if: failure() && !cancelled() && needs.plan.outputs.run == 'true' && needs.plan.outputs.browser-required == 'true'
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@v7
         with:
           name: frontend-${{ inputs.check-profile || inputs.playwright-browsers || 'default' }}-evidence-${{ matrix.index }}
           path: |

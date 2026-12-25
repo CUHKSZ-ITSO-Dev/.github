@@ -93,7 +93,7 @@ jobs:
           predicate-quantifier: ${{ steps.policy.outputs.predicate-quantifier }}
           skip-draft-pr: ${{ steps.policy.outputs.skip-draft-pr }}
 
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7
         if: steps.plan.outputs.run == 'true' && github.event_name != 'push'
         with:
           persist-credentials: false

@@ -42,7 +42,7 @@ jobs:
       issues: write
     steps:
       - name: 检出 Cluster main
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 1

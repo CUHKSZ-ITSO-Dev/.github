@@ -50,13 +50,13 @@ runs:
         print('filters=' + json.dumps({'changed': changed, 'all': ['**/*']}))
         print('always=' + json.dumps({'always': lines('ALWAYS_PATHS')}))
         PY
-    - uses: actions/checkout@v7.0.1
+    - uses: actions/checkout@v7
       if: (github.event_name == 'push' || (github.event_name == 'pull_request' && inputs.token == '')) && (inputs.skip-draft-pr != 'true' || github.event_name != 'pull_request' || github.event.pull_request.draft == false)
       with:
         fetch-depth: 0
         persist-credentials: false
     - id: changed
-      uses: dorny/paths-filter@v4.0.3
+      uses: dorny/paths-filter@v4
       continue-on-error: true
       if: (github.event_name == 'pull_request' || github.event_name == 'push') && (inputs.skip-draft-pr != 'true' || github.event_name != 'pull_request' || github.event.pull_request.draft == false)
       with:
@@ -66,7 +66,7 @@ runs:
         token: ${{ inputs.token }}
     # Always paths use OR, even when the main filter uses AND with exclusions.
     - id: always
-      uses: dorny/paths-filter@v4.0.3
+      uses: dorny/paths-filter@v4
       continue-on-error: true
       if: inputs.always-run-paths != '' && steps.changed.outcome == 'success'
       with:

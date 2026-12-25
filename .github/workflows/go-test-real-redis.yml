@@ -57,7 +57,7 @@ jobs:
       CHAT_TEST_REDIS_DB: "15"
     steps:
       - name: Checkout
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -75,7 +75,7 @@ jobs:
           git lfs pull --include="$LFS_INCLUDE"
 
       - name: 安装 Go
-        uses: actions/setup-go@v7.1.0
+        uses: actions/setup-go@v7
         with:
           go-version-file: ${{ inputs.go-version-file }}
           cache-dependency-path: ${{ inputs.cache-dependency-path }}

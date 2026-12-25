@@ -14,7 +14,7 @@ runs:
       run: |
         echo "path=$ACTION_PATH" >> "$GITHUB_OUTPUT"
         echo "lock=$(sha256sum "$ACTION_PATH/package-lock.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-    - uses: actions/cache@v6.1.0
+    - uses: actions/cache@v6
       id: cache
       with:
         path: ${{ steps.source.outputs.path }}/node_modules

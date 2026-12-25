@@ -102,7 +102,7 @@ class PolicyTest(unittest.TestCase):
             'CUHKSZ-ITSO-Dev/WebSearch': {'python-uv-check'},
             'CUHKSZ-ITSO-Dev/Sandbox': {'python-uv-check', 'rust-check', 'container-check'},
             'CUHKSZ-ITSO-Dev/Cluster': {'helm-check'},
-            'CUHKSZ-ITSO-Dev/Doubao-Speech-Service': {'go-test', 'migration-files'},
+            'CUHKSZ-ITSO-Dev/Doubao-Speech-Service': {'go-test', 'migration-check', 'migration-files'},
             'CUHKSZ-ITSO-Dev/Gateway': {'golangci-lint', 'frontend-check'},
             'CUHKSZ-ITSO-Dev/ModelRouter': {'go-test', 'golangci-lint',
                                             'frontend-check', 'python-uv-check'},

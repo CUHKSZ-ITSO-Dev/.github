@@ -43,13 +43,13 @@ jobs:
 
       - name: Checkout
         if: steps.scope.outputs.run == 'true'
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: 安装 Go
         if: steps.scope.outputs.run == 'true'
-        uses: actions/setup-go@v7.1.0
+        uses: actions/setup-go@v7
         with:
           go-version-file: ${{ inputs.go-version-file }}
           cache-dependency-path: ${{ inputs.cache-dependency-path }}

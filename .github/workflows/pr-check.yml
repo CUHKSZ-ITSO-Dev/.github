@@ -18,7 +18,7 @@ jobs:
     steps:
       - name: 获取 PR 提交和 CI 改动
         id: pr
-        uses: actions/github-script@v9.0.0
+        uses: actions/github-script@v9
         with:
           script: |
             const fs = require('node:fs');
@@ -40,7 +40,7 @@ jobs:
             core.setOutput('has-workflows', workflows.length > 0);
 
       - name: Checkout
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 0

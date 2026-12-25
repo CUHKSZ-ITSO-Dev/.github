@@ -127,7 +127,7 @@ python3 actions/permission-manifest/aggregate.py \
 `migration-files` 配置，检查六位连续编号、up/down 配对、并发索引单语句，以及基线已有 SQL 不可删除、改名或改写。
 同时按 `dialect` 对新增或修改的 up 迁移做锁表/阻塞风险检查：PostgreSQL 使用固定版本 squawk v2.77.0（排除纯风格规则，保留 `require-concurrent-index-creation`、`require-lock-timeout`、`require-statement-timeout`、`adding-not-nullable-field`、`constraint-missing-not-valid` 等规则；确需豁免时在迁移内写 `-- squawk-ignore-file` 并说明原因）；SQL Server 禁止未带 `WITH (ONLINE = ON)` 的 `CREATE INDEX`、`DROP INDEX`、`ALTER TABLE ... ALTER COLUMN`、`TRUNCATE TABLE`，确需豁免时写 `-- migration-lint: allow-blocking` 并说明原因。检查只作用于相对基线新增/修改的 up 文件，不追溯历史迁移；无基线提交（手动触发或新分支）跳过风险扫描。`Chat`、`UniAuth` 额外开启 `schema-contract`（`scripts/assert_mssql_schema.sql` / `scripts/assert_postgres_schema.sql`）与迁移 SQL 的 `.gitattributes` 文本属性检查；`open-platform` 额外开启完整回滚到 0 再重放，`UniAuth` 与 `Chat` 的历史迁移包含不可逆 down（只回退版本标记），因此保留新增迁移 down/up 往返验证而不强制完整回滚。
 `Chat`、`UniAuth`、`open-platform` 接在原有 PR 规范检查中；`Doubao-Speech-Service` 接在 Go Test 的范围
-判断之前，即使只修改 SQL 或 PR 仍是草稿也执行文件门禁。当前只有这四个仓库配置了
+判断之前，即使只修改 SQL 或 PR 仍是草稿也执行文件门禁。四个仓库同时调用统一 `migration-check.yml` 做空库迁移、重复执行、schema 契约和回滚校验（`Doubao-Speech-Service` 额外开启完整回滚到 0 再重放）。当前只有这四个仓库配置了
 `migration-files`，其他仓库不执行迁移文件门禁。
 候选分支不能通过修改自己的校验脚本绕过规则；真实数据库 up/down 和 SQL 行为仍由数据库
 回归及部署前验证负责。
@@ -231,7 +231,7 @@ UI 的 lint profile 对可靠 PR 使用以下规则，其他事件及证据不�
 
 集中配置可把 `go-test` 的 `single-runner` 置为 true，将全部分片合并为一个 matrix 项（检查按实际范围显示为「Go Test 定向」或「Go Test 全量」，检查列表由 N+2 条收敛为 3 条），由 `go-test-hosted/shards.py` 在同一 job 内并行执行各组：每组检出独立 `git worktree` 并以 `GO_TEST_GROUP_INDEX` 区分，prepare-command 逐组执行且其写入的 `$GITHUB_ENV` 仅作用于本组。需要数据库隔离的仓库应在 prepare-command 中按该变量派生库名（`UniAuth` 以 `_g<index>` 为后缀）；未派生且组间存在共享外部状态的仓库不得开启。使用 Git LFS 的仓库暂不适用，worktree 不携带 LFS 内容。失败时如实报告 `--- FAIL` 测试名而非笼统提示，磁盘不足单独报错。公共仓库只能控制调用后的执行范围：调用入口若在 `on.paths` 中漏列文件，共享流程无法补启动该 workflow；`doc-intelligence` 的现有入口仍存在这一上游限制，需在调用仓库单独维护。Docker 的调用方若要缩小范围，也须按自己的 context 明确传参；本次不推测私有业务构建输入。
 
-维护范围策略时运行 `ci-scope`、`ci-e2e`、`ci-policy`、`go-test-plan` 的测试以及现有配置检查和 actionlint，并回放真实 PR 文件列表与 Playwright `--list` 核对选择结果；改变运行时测试行为须补相关浏览器执行。外部 Actions 固定为完整语义化版本，版本一致性和禁止浮动主版本由 `actions/ci-policy/test_workflow_contract.py` 校验；升级前核对 release notes 的破坏性变更和输入兼容性。所有范围判断和选择的用例写入 Actions summary，便于区分定向执行、完整回退和跳过原因。
+维护范围策略时运行 `ci-scope`、`ci-e2e`、`ci-policy`、`go-test-plan` 的测试以及现有配置检查和 actionlint，并回放真实 PR 文件列表与 Playwright `--list` 核对选择结果；改变运行时测试行为须补相关浏览器执行。外部 Actions 使用可自动更新的主版本标签（如 `v7`）或上游默认分支 `main`（`astral-sh/setup-uv`、`golangci/golangci-lint-action` 无浮动主版本标签），同一 Action 在所有文件中保持同一引用，由 `actions/ci-policy/test_workflow_contract.py` 校验；工具二进制（actionlint、squawk、zizmor、govulncheck）仍固定版本并校验摘要，避免 CI 行为漂移。所有范围判断和选择的用例写入 Actions summary，便于区分定向执行、完整回退和跳过原因。
 
 ### Cluster Helm 检查
 

@@ -34,22 +34,22 @@ runs:
         from plan import wants_listing
         print('needs-list=' + str(wants_listing(json.loads(os.environ['POLICY_JSON']))).lower())
         PY
-    - uses: actions/checkout@v7.0.1
+    - uses: actions/checkout@v7
       if: steps.mode.outputs.needs-list == 'true'
       with:
         persist-credentials: false
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
-    - uses: actions/setup-go@v7.1.0
+    - uses: actions/setup-go@v7
       if: steps.mode.outputs.needs-list == 'true' && fromJSON(inputs.policy-json).go-version-file != ''
       with:
         cache: false
         go-version-file: ${{ fromJSON(inputs.policy-json).go-version-file }}
-    - uses: actions/setup-go@v7.1.0
+    - uses: actions/setup-go@v7
       if: steps.mode.outputs.needs-list == 'true' && fromJSON(inputs.policy-json).go-version-file == '' && fromJSON(inputs.policy-json).go-version != ''
       with:
         cache: false
         go-version: ${{ fromJSON(inputs.policy-json).go-version }}
-    - uses: actions/setup-go@v7.1.0
+    - uses: actions/setup-go@v7
       if: steps.mode.outputs.needs-list == 'true' && fromJSON(inputs.policy-json).go-version-file == '' && fromJSON(inputs.policy-json).go-version == ''
       with:
         cache: false

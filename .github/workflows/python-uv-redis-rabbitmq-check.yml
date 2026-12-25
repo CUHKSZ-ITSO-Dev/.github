@@ -128,15 +128,15 @@ jobs:
           echo "::error::Python 检查缺少 python-version 或 check-command"
           exit 1
 
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7
 
       - name: 安装 uv
-        uses: astral-sh/setup-uv@v10.4.2
+        uses: astral-sh/setup-uv@main
         with:
           enable-cache: true
 
       - name: 安装 Python
-        uses: actions/setup-python@v7.1.0
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ steps.policy.outputs.python-version }}
 

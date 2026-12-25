@@ -91,7 +91,7 @@ jobs:
           changed-paths: ${{ steps.policy.outputs.changed-paths }}
           skip-draft-pr: ${{ steps.policy.outputs.skip-draft-pr }}
 
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7
         if: steps.plan.outputs.run == 'true' && github.event_name != 'push'
         with:
           persist-credentials: false
@@ -110,7 +110,7 @@ jobs:
       - name: 恢复 Git LFS 缓存
         id: lfs
         if: steps.plan.outputs.run == 'true' && steps.policy.outputs.lfs-include != ''
-        uses: actions/cache/restore@v6.1.0
+        uses: actions/cache/restore@v6
         with:
           path: .git/lfs
           key: lfs-${{ github.repository }}-${{ steps.lfs-key.outputs.hash }}
@@ -131,19 +131,19 @@ jobs:
 
       - name: 保存 Git LFS 缓存
         if: steps.plan.outputs.run == 'true' && steps.policy.outputs.lfs-include != '' && steps.lfs.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6.1.0
+        uses: actions/cache/save@v6
         with:
           path: .git/lfs
           key: ${{ steps.lfs.outputs.cache-primary-key }}
 
-      - uses: actions/setup-go@v7.1.0
+      - uses: actions/setup-go@v7
         if: steps.plan.outputs.run == 'true' && steps.policy.outputs.go-version-file == ''
         with:
           cache: true
           cache-dependency-path: ${{ steps.policy.outputs.cache-dependency-path }}
           go-version: ${{ steps.policy.outputs.go-version }}
 
-      - uses: actions/setup-go@v7.1.0
+      - uses: actions/setup-go@v7
         if: steps.plan.outputs.run == 'true' && steps.policy.outputs.go-version-file != ''
         with:
           cache: true
@@ -172,7 +172,7 @@ jobs:
 
       - name: 运行 golangci-lint
         if: steps.plan.outputs.run == 'true'
-        uses: golangci/golangci-lint-action@v10.0.0
+        uses: golangci/golangci-lint-action@main
         with:
           version: ${{ steps.policy.outputs.golangci-version }}
           working-directory: ${{ steps.policy.outputs.working-directory }}

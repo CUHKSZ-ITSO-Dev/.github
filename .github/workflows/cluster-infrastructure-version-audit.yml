@@ -10,7 +10,7 @@ jobs:
   latest-stable:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: 安装校验依赖

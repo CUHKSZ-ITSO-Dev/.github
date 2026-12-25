@@ -88,20 +88,20 @@ jobs:
           always-run-paths: ${{ steps.policy.outputs.always-run-paths }}
           predicate-quantifier: ${{ steps.policy.outputs.predicate-quantifier }}
 
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7
         if: steps.plan.outputs.run == 'true' && github.event_name != 'push'
         with:
           persist-credentials: false
 
       - name: 安装 uv
         if: steps.plan.outputs.run == 'true'
-        uses: astral-sh/setup-uv@v10.4.2
+        uses: astral-sh/setup-uv@main
         with:
           enable-cache: true
 
       - name: 安装 Python
         if: steps.plan.outputs.run == 'true'
-        uses: actions/setup-python@v7.1.0
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ steps.policy.outputs.python-version }}
 

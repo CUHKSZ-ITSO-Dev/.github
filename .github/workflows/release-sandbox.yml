@@ -28,7 +28,7 @@ jobs:
           token: ${{ github.token }}
 
       - name: 读取源码提交
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: refs/tags/${{ steps.tag.outputs.tag }}
           fetch-depth: 1
@@ -49,7 +49,7 @@ jobs:
       digest: ${{ steps.push.outputs.digest }}
       browser-digest: ${{ steps.push.outputs.browser-digest }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.prepare.outputs.commit }}
           fetch-depth: 1
@@ -62,10 +62,10 @@ jobs:
           rustup default 1.99
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4.4.1
+        uses: docker/setup-buildx-action@v4
 
       - name: 构建沙盒镜像
-        uses: docker/build-push-action@v7.4.0
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: Dockerfile
@@ -78,7 +78,7 @@ jobs:
           no-cache: true
 
       - name: 构建浏览器边车镜像
-        uses: docker/build-push-action@v7.4.0
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: Dockerfile
@@ -104,7 +104,7 @@ jobs:
         run: cargo test --locked --test container_browser -- --ignored
 
       - name: Log in to GHCR
-        uses: docker/login-action@v4.8.0
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -139,7 +139,7 @@ jobs:
       contents: write
     steps:
       - name: 检出 Release 源码
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.prepare.outputs.commit }}
           fetch-depth: 1

@@ -95,7 +95,7 @@ jobs:
           predicate-quantifier: ${{ steps.policy.outputs.predicate-quantifier }}
           skip-draft-pr: ${{ steps.policy.outputs.skip-draft-pr }}
 
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7
         if: steps.plan.outputs.run == 'true' && github.event_name != 'push'
         with:
           persist-credentials: false
@@ -111,7 +111,7 @@ jobs:
 
       - name: 安装 uv
         if: steps.plan.outputs.run == 'true' && steps.policy.outputs.prepare-command != ''
-        uses: astral-sh/setup-uv@v10.4.2
+        uses: astral-sh/setup-uv@main
         with:
           enable-cache: true
 

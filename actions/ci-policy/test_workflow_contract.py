@@ -166,9 +166,9 @@ class WorkflowContractTest(unittest.TestCase):
                 if action.startswith(('./', 'CUHKSZ-ITSO-Dev/.github/')):
                     continue
                 repo, sep, ref = action.rpartition('@')
-                self.assertTrue(sep, f'{path.relative_to(ROOT)} 引用了未固定版本的 Action：{action}')
-                self.assertRegex(ref, r'^v\d+\.\d+\.\d+$',
-                                 f'{path.relative_to(ROOT)} 的 Action 未固定完整版本：{action}')
+                self.assertTrue(sep, f'{path.relative_to(ROOT)} 引用了未指定版本的 Action：{action}')
+                self.assertRegex(ref, r'^(?:v\d+|main)$',
+                                 f'{path.relative_to(ROOT)} 的 Action 应使用自动更新的主版本标签或 main：{action}')
                 versions.setdefault(repo, {}).setdefault(ref, []).append(
                     path.relative_to(ROOT).as_posix())
         self.assertTrue(versions)

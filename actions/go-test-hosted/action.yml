@@ -19,7 +19,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/checkout@v7.0.1
+    - uses: actions/checkout@v7
       with:
         persist-credentials: false
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -86,7 +86,7 @@ runs:
     - name: 恢复 Git LFS 缓存
       id: lfs
       if: fromJSON(inputs.policy-json).lfs-include != ''
-      uses: actions/cache/restore@v6.1.0
+      uses: actions/cache/restore@v6
       with:
         path: .git/lfs
         key: lfs-${{ github.repository }}-${{ steps.lfs-key.outputs.hash }}
@@ -109,24 +109,24 @@ runs:
       run: python3 "$GITHUB_ACTION_PATH/capture.py"
     - name: 保存 Git LFS 缓存
       if: fromJSON(inputs.policy-json).lfs-include != '' && steps.lfs.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v6.1.0
+      uses: actions/cache/save@v6
       with:
         path: .git/lfs
         key: ${{ steps.lfs.outputs.cache-primary-key }}
 
-    - uses: actions/setup-go@v7.1.0
+    - uses: actions/setup-go@v7
       if: fromJSON(inputs.policy-json).go-version-file != ''
       with:
         cache: false
         go-version-file: ${{ fromJSON(inputs.policy-json).go-version-file }}
 
-    - uses: actions/setup-go@v7.1.0
+    - uses: actions/setup-go@v7
       if: fromJSON(inputs.policy-json).go-version-file == '' && fromJSON(inputs.policy-json).go-version != ''
       with:
         cache: false
         go-version: ${{ fromJSON(inputs.policy-json).go-version }}
 
-    - uses: actions/setup-go@v7.1.0
+    - uses: actions/setup-go@v7
       if: fromJSON(inputs.policy-json).go-version-file == '' && fromJSON(inputs.policy-json).go-version == ''
       with:
         cache: false
@@ -150,7 +150,7 @@ runs:
       
     - name: 恢复 Go 缓存
       if: runner.environment == 'github-hosted'
-      uses: actions/cache@v6.1.0
+      uses: actions/cache@v6
       with:
         path: |
           ~/.cache/go-build
@@ -159,7 +159,7 @@ runs:
           go-test-v3-${{ runner.os }}-${{ runner.arch }}-${{ steps.go-cache.outputs.version }}-
     - name: 恢复 Go 模块下载缓存
       if: runner.environment == 'github-hosted'
-      uses: actions/cache@v6.1.0
+      uses: actions/cache@v6
       with:
         path: |
           ${{ steps.go-cache.outputs.modcache }}/cache/download

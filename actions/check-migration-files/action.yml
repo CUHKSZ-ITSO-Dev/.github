@@ -30,7 +30,7 @@ runs:
         echo "375bf3d208936ea3832a940fbf487f9651d66504b110a8b68cb9619af37d8d77  squawk" | sha256sum --check
         chmod +x squawk
         echo "$tool_dir" >> "$GITHUB_PATH"
-    - uses: actions/checkout@v7.0.1
+    - uses: actions/checkout@v7
       if: steps.config.outputs.enabled == 'true' && inputs.checkout == 'true'
       with:
         persist-credentials: false

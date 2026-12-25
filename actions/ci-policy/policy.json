@@ -370,6 +370,20 @@
       }
     },
     "CUHKSZ-ITSO-Dev/Doubao-Speech-Service": {
+      "migration-check": {
+        "database-kind": "postgres",
+        "database-name": "doubao_migration_check",
+        "migration-dir": "migrations/postgres",
+        "migration-path-pattern": "^(migrations/|main\\.go$|go\\.mod$|go\\.sum$|\\.gitattributes$|scripts/assert_postgres_schema\\.sql$|\\.github/workflows/ci\\.yml$)",
+        "migration-tags": "postgres",
+        "go-version-file": "go.mod",
+        "go-cache-dependency-path": "go.sum",
+        "check-migrations-command": "true",
+        "check-git-attrs": true,
+        "schema-contract": "scripts/assert_postgres_schema.sql",
+        "full-rollback": true,
+        "business-table-query": "select string_agg(relname, ',') from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r','p') and relname in ('transcription','tts')"
+      },
       "migration-files": {
         "directory": "migrations/postgres",
         "dialect": "postgres",
