@@ -67,8 +67,15 @@ class SelectionTest(unittest.TestCase):
         self.assertEqual(lane, 'targeted')
         self.assertIn('playwright/manual-figures.spec.ts', selected)
 
+    def test_ui_push_runs_core_without_manual(self):
+        selected, _, lane = self.select_full([], event='push')
+        self.assertEqual(lane, 'core')
+        manual = set(self.config['groups'][1]['tests'])
+        self.assertFalse(manual & set(selected))
+        self.assertIn('playwright/new.spec.ts', selected)
+
     def test_other_events_profiles_and_unreliable_evidence_run_full(self):
-        for args in [dict(event='push'), dict(event='workflow_dispatch'), dict(event='merge_group'),
+        for args in [dict(event='workflow_dispatch'), dict(event='merge_group'),
                      dict(profile='lint'), dict(profile=''), dict(repository='Other/UI'),
                      dict(reliable=False)]:
             self.assertEqual(self.result([self.preview], **args), [])
@@ -389,7 +396,7 @@ class CoreLaneWorkersTest(unittest.TestCase):
 
 
 class ShardPlanTest(unittest.TestCase):
-    def test_ui_push_emits_weighted_command_without_changing_matrix(self):
+    def test_ui_full_emits_weighted_command_without_changing_matrix(self):
         import os
         from unittest.mock import patch
         from selection import main
@@ -397,7 +404,7 @@ class ShardPlanTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / 'output'
             with patch.dict(os.environ, {
-                'GITHUB_REPOSITORY': 'CUHKSZ-ITSO-Dev/UI', 'GITHUB_EVENT_NAME': 'push',
+                'GITHUB_REPOSITORY': 'CUHKSZ-ITSO-Dev/UI', 'GITHUB_EVENT_NAME': 'workflow_dispatch',
                 'PROFILE': 'firefox', 'RELIABLE': 'false', 'FILES_JSON': '[]',
                 'CHECK_COMMAND': command + '\n', 'TEST_SHARDS': '2',
                 'GITHUB_WORKSPACE': tmp, 'GITHUB_OUTPUT': str(output),
@@ -409,6 +416,29 @@ class ShardPlanTest(unittest.TestCase):
             self.assertIn('selection=full', lines)
             self.assertIn('shard-count=2', lines)
             self.assertIn('shard-matrix={"include":[{"index":1},{"index":2}]}', lines)
+
+    def test_ui_push_runs_core_shards_without_weights(self):
+        import os
+        from unittest.mock import patch
+        from selection import main
+        command = 'pnpm run test:e2e --browser=chromium --workers=2 --forbid-only --reporter=line,json'
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / 'playwright').mkdir()
+            (Path(tmp) / 'playwright' / 'new.spec.ts').write_text('test fixture')
+            output = Path(tmp) / 'output'
+            with patch.dict(os.environ, {
+                'GITHUB_REPOSITORY': 'CUHKSZ-ITSO-Dev/UI', 'GITHUB_EVENT_NAME': 'push',
+                'PROFILE': 'chromium', 'RELIABLE': 'false', 'FILES_JSON': '[]',
+                'CHECK_COMMAND': command + '\n', 'TEST_SHARDS': '2',
+                'GITHUB_WORKSPACE': tmp, 'GITHUB_OUTPUT': str(output),
+                'GITHUB_STEP_SUMMARY': str(Path(tmp) / 'summary'),
+            }):
+                main()
+            lines = output.read_text().splitlines()
+            self.assertIn('selection=core', lines)
+            self.assertIn('shard-count=4', lines)
+            self.assertIn('shard-matrix={"include":[{"index":1},{"index":2},{"index":3},{"index":4}]}', lines)
+            self.assertNotIn('PWTEST_SHARD_WEIGHTS', '\n'.join(lines))
 
     def test_only_ui_full_browser_pairs_use_weights(self):
         from selection import shard_weights

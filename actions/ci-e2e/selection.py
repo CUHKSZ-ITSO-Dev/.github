@@ -183,6 +183,10 @@ def select(event, repository, profile, reliable, files, config, workspace):
     # 未触及手册输入面时按正向清单执行核心套件,触及或非 PR 事件保持真正全量。
     unmapped = fallback is not None and fallback.startswith('未映射路径')
     has_manual_lane = any(group.get('manual') for group in config.get('groups', []))
+    if (event == 'push' and is_ui and config.get('push-core') and has_manual_lane):
+        core = core_specs(config, workspace)
+        if core:
+            return core, 'main push:核心 E2E(手册视觉用例在触及手册输入的 PR 或手动运行中执行)', 'core'
     if (unmapped and has_manual_lane and event == 'pull_request' and reliable and files and is_ui
             and not manual_related(files, config, prefix)):
         core = core_specs(config, workspace)
