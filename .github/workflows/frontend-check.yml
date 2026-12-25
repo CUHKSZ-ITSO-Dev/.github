@@ -188,11 +188,28 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: 解析 pnpm 版本
+        id: pnpm
+        if: needs.plan.outputs.run == 'true' && needs.plan.outputs.dependencies-required != 'false' && steps.policy.outputs.package-manager == 'pnpm'
+        working-directory: ${{ steps.policy.outputs.working-directory }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f package.json ] && node -e 'process.exit(require("./package.json").packageManager ? 0 : 1)'; then
+            # 仓库已用 packageManager 固定 pnpm 时以它为准，兼容旧分支与各仓独立升级节奏。
+            echo "version=" >> "$GITHUB_OUTPUT"
+            echo "package-json-file=${{ steps.policy.outputs.working-directory }}/package.json" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=${{ steps.policy.outputs.pnpm-version }}" >> "$GITHUB_OUTPUT"
+            echo "package-json-file=${{ steps.policy.outputs.working-directory }}/package.json" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: 安装 pnpm
         if: needs.plan.outputs.run == 'true' && needs.plan.outputs.dependencies-required != 'false' && steps.policy.outputs.package-manager == 'pnpm'
         uses: pnpm/action-setup@v6
         with:
-          version: ${{ steps.policy.outputs.pnpm-version }}
+          version: ${{ steps.pnpm.outputs.version }}
+          package_json_file: ${{ steps.pnpm.outputs.package-json-file }}
 
       - name: 安装 Node.js
         if: needs.plan.outputs.run == 'true' && needs.plan.outputs.dependencies-required != 'false'

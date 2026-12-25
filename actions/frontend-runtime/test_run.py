@@ -39,14 +39,22 @@ class RuntimeTest(unittest.TestCase):
                 self.command(directory=directory)
 
 
-    def test_version_mismatch_fails_before_container_execution(self):
-        env = {'FRONTEND_IMAGE': IMAGE.replace('v1.62.1', 'v1.62.2'),
-               'GITHUB_WORKSPACE': '/workspace', 'FRONTEND_DIRECTORY': 'web',
-               'FRONTEND_COMMAND': 'pnpm test:e2e'}
-        with patch.dict(os.environ, env), patch('run.shutil.which', side_effect=['/tools/node/bin/node', '/tools/pnpm/bin/pnpm']), patch('run.subprocess.check_output', return_value='1.62.1\n'), patch('run.subprocess.run') as execute:
-            with self.assertRaisesRegex(ValueError, '版本不匹配'):
+    def test_version_mismatch_installs_matching_browsers_in_container(self):
+        with tempfile.TemporaryDirectory() as workspace:
+            (Path(workspace) / 'web').mkdir()
+            env = {'FRONTEND_IMAGE': IMAGE.replace('v1.62.1', 'v1.66.1'),
+                   'GITHUB_WORKSPACE': workspace, 'FRONTEND_DIRECTORY': 'web',
+                   'FRONTEND_COMMAND': 'pnpm test:e2e --browser=firefox'}
+            with patch.dict(os.environ, env), \
+                    patch('run.shutil.which', side_effect=['/tools/node/bin/node', '/tools/pnpm/bin/pnpm']), \
+                    patch('run.subprocess.check_output', return_value='1.62.1\n'), \
+                    patch('run.subprocess.run') as execute:
                 main()
-            execute.assert_not_called()
+            self.assertEqual(len(execute.call_args_list), 2)
+            args = execute.call_args_list[1].args[0]
+            self.assertIn('PLAYWRIGHT_BROWSERS_PATH=/tmp/playwright-browsers', args)
+            self.assertIn('pnpm exec playwright install --no-progress firefox', args[-1])
+            self.assertIn('pnpm test:e2e --browser=firefox', args[-1])
 
     def test_browser_failure_is_not_converted_to_success(self):
         env = {'FRONTEND_IMAGE': IMAGE, 'GITHUB_WORKSPACE': '/workspace',
