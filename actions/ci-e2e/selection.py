@@ -178,7 +178,7 @@ def select(event, repository, profile, reliable, files, config, workspace):
             else:
                 lane = 'focused' if focused else 'targeted'
                 return sorted(tests), '定向 E2E + ' + config.get('smoke-name', '应用壳冒烟') + '：' + ', '.join(sorted(groups) or ['测试文件变更']), lane
-    # 手册视觉用例约占全量时长六成,且输入面可枚举(手册正文与 src/manual)。
+    # 手册视觉矩阵较重,且输入面可枚举(手册正文、src/manual 与手册公共夹具)。
     # 仅"变更已知但未映射"一种回退进核心车道:选中缺失、证据不足等不确定情形保持真全量;
     # 未触及手册输入面时按正向清单执行核心套件,触及或非 PR 事件保持真正全量。
     unmapped = fallback is not None and fallback.startswith('未映射路径')
