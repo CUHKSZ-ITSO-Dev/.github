@@ -335,6 +335,8 @@ class PolicyTest(unittest.TestCase):
                               'changed-paths': 'never/**'}, self.policy, profile)
             text = result['check-command'] + result['sync-command']
             self.assertIn(marker, text)
+            if profile != 'lint':
+                self.assertIn('apt-get install -y -q --no-install-recommends ffmpeg', result['sync-command'])
             self.assertNotEqual(result['changed-paths'], 'never/**')
         with self.assertRaises(ValueError):
             resolve('CUHKSZ-ITSO-Dev/docparse', 'python-uv-check', {}, self.policy, 'unknown')

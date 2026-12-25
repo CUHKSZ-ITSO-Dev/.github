@@ -506,13 +506,13 @@
             "python-version": "3.14",
             "check-command": ".venv/bin/python -m pytest -q\n",
             "changed-paths": "**/*.py\npyproject.toml\n.github/workflows/ci.yml\n",
-            "sync-command": "uv venv --python 3.14+freethreaded\nuv pip install -e \".[dev]\"\n"
+            "sync-command": "sudo apt-get update -q\nsudo apt-get install -y -q --no-install-recommends ffmpeg\nuv venv --python 3.14+freethreaded\nuv pip install -e \".[dev]\"\n"
           },
           "test-default": {
             "python-version": "3.14",
             "check-command": ".venv/bin/python -m pytest -q\n",
             "changed-paths": "**/*.py\npyproject.toml\n.github/workflows/ci.yml\n",
-            "sync-command": "uv venv --python 3.14\nuv pip install -e \".[dev]\"\n"
+            "sync-command": "sudo apt-get update -q\nsudo apt-get install -y -q --no-install-recommends ffmpeg\nuv venv --python 3.14\nuv pip install -e \".[dev]\"\n"
           }
         }
       }
