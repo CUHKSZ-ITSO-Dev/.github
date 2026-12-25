@@ -125,6 +125,7 @@ jobs:
           files: ${{ steps.plan.outputs.files }}
           command: ${{ steps.policy.outputs.check-command }}
           test-shards: ${{ steps.policy.outputs.test-shards }}
+          browser-environment: ${{ steps.policy.outputs.playwright-browsers != '' || steps.policy.outputs.playwright-image != '' }}
 
       - name: 生成分片索引矩阵
         id: index-matrix
@@ -207,12 +208,13 @@ jobs:
         run: ${{ steps.policy.outputs.install-command }}
 
       - name: 安装 Playwright 浏览器
-        if: needs.plan.outputs.run == 'true' && needs.plan.outputs.browser-required != 'false' && steps.policy.outputs.playwright-browsers != '' && steps.policy.outputs.playwright-image == ''
+        # 仅兼容未配置 playwright-image 的旧分支；新配置一律使用预装浏览器镜像。
+        if: needs.plan.outputs.run == 'true' && needs.plan.outputs.browser-required == 'true' && steps.policy.outputs.playwright-browsers != '' && steps.policy.outputs.playwright-image == ''
         working-directory: ${{ steps.policy.outputs.working-directory }}
         run: pnpm exec playwright install --with-deps ${{ steps.policy.outputs.playwright-browsers }}
 
       - name: 在预装浏览器环境执行完整检查
-        if: needs.plan.outputs.run == 'true' && steps.policy.outputs.playwright-image != ''
+        if: needs.plan.outputs.run == 'true' && needs.plan.outputs.browser-required == 'true' && steps.policy.outputs.playwright-image != ''
         uses: CUHKSZ-ITSO-Dev/.github/actions/frontend-runtime@main
         with:
           image: ${{ steps.policy.outputs.playwright-image }}
@@ -220,12 +222,12 @@ jobs:
           command: ${{ steps.params.outputs.command || needs.plan.outputs.command }}${{ needs.plan.outputs.shard-count != '1' && format(' --shard={0}/{1}', matrix.index, needs.plan.outputs.shard-count) || '' }}
 
       - name: 执行前端检查
-        if: needs.plan.outputs.run == 'true' && steps.policy.outputs.playwright-image == ''
+        if: needs.plan.outputs.run == 'true' && (needs.plan.outputs.browser-required != 'true' || steps.policy.outputs.playwright-image == '')
         working-directory: ${{ steps.policy.outputs.working-directory }}
         run: ${{ steps.params.outputs.command || needs.plan.outputs.command }}${{ needs.plan.outputs.shard-count != '1' && format(' --shard={0}/{1}', matrix.index, needs.plan.outputs.shard-count) || '' }}
 
       - name: 校验分片执行覆盖
-        if: success() && needs.plan.outputs.run == 'true' && steps.policy.outputs.playwright-image != ''
+        if: success() && needs.plan.outputs.run == 'true' && needs.plan.outputs.browser-required == 'true' && steps.policy.outputs.playwright-image != ''
         shell: bash
         env:
           WORKING_DIRECTORY: ${{ steps.policy.outputs.working-directory }}
@@ -248,7 +250,7 @@ jobs:
           PY
 
       - name: 保存浏览器测试报告
-        if: always() && !cancelled() && (steps.policy.outputs.playwright-browsers != '' || steps.policy.outputs.playwright-image != '')
+        if: always() && !cancelled() && needs.plan.outputs.run == 'true' && needs.plan.outputs.browser-required == 'true'
         uses: actions/upload-artifact@v7.0.2
         with:
           name: frontend-${{ inputs.check-profile || inputs.playwright-browsers || 'default' }}-report-${{ matrix.index }}
@@ -258,7 +260,7 @@ jobs:
           retention-days: 7
 
       - name: 保存浏览器失败证据
-        if: failure() && !cancelled() && (steps.policy.outputs.playwright-browsers != '' || steps.policy.outputs.playwright-image != '')
+        if: failure() && !cancelled() && needs.plan.outputs.run == 'true' && needs.plan.outputs.browser-required == 'true'
         uses: actions/upload-artifact@v7.0.2
         with:
           name: frontend-${{ inputs.check-profile || inputs.playwright-browsers || 'default' }}-evidence-${{ matrix.index }}

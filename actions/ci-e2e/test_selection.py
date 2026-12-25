@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from selection import select, browser_required
+from selection import select
 
 
 class SelectionTest(unittest.TestCase):
@@ -281,18 +281,69 @@ class UniAuthSelectionTest(unittest.TestCase):
         tokens = shlex.split(command)
         self.assertEqual(json.loads(tokens[0].split('=', 1)[1]), paths)
         self.assertEqual(tokens[-3:], ['pnpm', 'run', 'check:ci'])
-        self.assertEqual(selected_command('CUHKSZ-ITSO-Dev/UniAuth', False, paths, [], 'pnpm run check', self.workspace), 'pnpm run check')
+        # push/手动事件同样使用 CI 模式，不执行浏览器验收。
+        self.assertEqual(selected_command('CUHKSZ-ITSO-Dev/UniAuth', False, paths, [], 'pnpm run check', self.workspace), 'pnpm run check:ci')
         package.write_text('{"scripts": {"check:ci": "true"}}')
         self.assertEqual(selected_command('CUHKSZ-ITSO-Dev/UniAuth', True, paths, [], 'pnpm run check', self.workspace), 'pnpm run check')
         package.write_text('{"scripts": {}}')
         self.assertEqual(selected_command('CUHKSZ-ITSO-Dev/UniAuth', True, paths, [], 'pnpm run check', self.workspace), 'pnpm run check')
 
-    def test_docs_skip_browser_install_but_embedded_markdown_does_not(self):
-        args = ('pull_request', 'CUHKSZ-ITSO-Dev/UniAuth', True)
-        self.assertFalse(browser_required(*args, ['docs/规范/前端/README.md']))
-        self.assertTrue(browser_required(*args, ['uniauth-vite/src/help.md']))
-        self.assertTrue(browser_required('push', 'CUHKSZ-ITSO-Dev/UniAuth', True, ['README.md']))
-        self.assertTrue(browser_required('pull_request', 'CUHKSZ-ITSO-Dev/UniAuth', False, ['README.md']))
+    def browser_required_for(self, files, *, repository='CUHKSZ-ITSO-Dev/UniAuth', configured='true',
+                             package_scripts=None):
+        import os
+        from unittest.mock import patch
+        from selection import main
+        package = self.workspace / 'uniauth-vite/package.json'
+        package.write_text(json.dumps({'scripts': package_scripts or {}}))
+        output = self.workspace / 'output'
+        output.write_text('')
+        with patch.dict(os.environ, {
+            'GITHUB_REPOSITORY': repository, 'GITHUB_EVENT_NAME': 'pull_request',
+            'PROFILE': '', 'RELIABLE': 'true', 'FILES_JSON': json.dumps(files),
+            'CHECK_COMMAND': 'pnpm run check\n', 'TEST_SHARDS': '1',
+            'BROWSER_ENVIRONMENT': configured,
+            'GITHUB_WORKSPACE': str(self.workspace), 'GITHUB_OUTPUT': str(output),
+            'GITHUB_STEP_SUMMARY': str(self.workspace / 'summary'),
+        }):
+            main()
+        lines = output.read_text().splitlines()
+        return next(line for line in lines if line.startswith('browser-required='))
+
+    def test_browser_environment_follows_policy_and_selected_command(self):
+        ci_scripts = {'check:ci': 'node scripts/run-checks.mjs --ci'}
+        # 未声明浏览器环境的检查（UI Lint、Gateway、ModelRouter）永不安装浏览器。
+        self.assertEqual(self.browser_required_for(['uniauth-vite/src/page.tsx'], configured='false'), 'browser-required=false')
+        # 声明了浏览器环境但走 check:ci（静态与构建门禁）时也不安装。
+        self.assertEqual(self.browser_required_for(['uniauth-vite/src/page.tsx'], package_scripts=ci_scripts),
+                         'browser-required=false')
+        self.assertEqual(self.browser_required_for(['.github/workflows/ci.yml'], package_scripts=ci_scripts),
+                         'browser-required=false')
+        # 旧分支缺少 check:ci 时保留完整命令，需要浏览器环境。
+        self.assertEqual(self.browser_required_for(['uniauth-vite/src/page.tsx']), 'browser-required=true')
+        self.assertEqual(self.browser_required_for(['docs/规范/前端/README.md']), 'browser-required=true')
+        # push 事件使用 check:ci 时同样不安装浏览器。
+        import os
+        from unittest.mock import patch
+        from selection import main
+        package = self.workspace / 'uniauth-vite/package.json'
+        package.write_text(json.dumps({'scripts': {'check:ci': 'node scripts/run-checks.mjs --ci'}}))
+        output = self.workspace / 'output'
+        output.write_text('')
+        with patch.dict(os.environ, {
+            'GITHUB_REPOSITORY': 'CUHKSZ-ITSO-Dev/UniAuth', 'GITHUB_EVENT_NAME': 'push',
+            'PROFILE': '', 'RELIABLE': 'false', 'FILES_JSON': '[]',
+            'CHECK_COMMAND': 'pnpm run check\n', 'TEST_SHARDS': '1',
+            'BROWSER_ENVIRONMENT': 'true',
+            'GITHUB_WORKSPACE': str(self.workspace), 'GITHUB_OUTPUT': str(output),
+            'GITHUB_STEP_SUMMARY': str(self.workspace / 'summary'),
+        }):
+            main()
+        lines = output.read_text().splitlines()
+        self.assertIn('browser-required=false', lines)
+        self.assertIn('pnpm run check:ci', lines)
+        # 非 UniAuth 仓库声明了浏览器环境（如 UI 浏览器配置）即需要浏览器。
+        self.assertEqual(self.browser_required_for(['web/src/a.tsx'], repository='CUHKSZ-ITSO-Dev/UI'),
+                         'browser-required=true')
 
     def test_ci_only_skips_dependencies_only_for_new_registered_runner(self):
         from selection import selected_command
@@ -301,7 +352,7 @@ class UniAuthSelectionTest(unittest.TestCase):
         paths = ['.github/workflows/ci.yml']
         command = selected_command('CUHKSZ-ITSO-Dev/UniAuth', True, paths, [], 'pnpm run check', self.workspace)
         self.assertTrue(command.startswith("echo 'CI 入口"))
-        self.assertEqual(selected_command('CUHKSZ-ITSO-Dev/UniAuth', False, paths, [], 'pnpm run check', self.workspace), 'pnpm run check')
+        self.assertEqual(selected_command('CUHKSZ-ITSO-Dev/UniAuth', False, paths, [], 'pnpm run check', self.workspace), 'pnpm run check:ci')
         self.assertIn('UNIAUTH_CHECK_PATHS_JSON=', selected_command('CUHKSZ-ITSO-Dev/UniAuth', True,
                       paths + ['uniauth-vite/src/new.ts'], [], 'pnpm run check', self.workspace))
 

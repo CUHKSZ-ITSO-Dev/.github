@@ -82,12 +82,43 @@ class WorkflowContractTest(unittest.TestCase):
             self.assertIn('${{ matrix.index }}', block)
             self.assertIn('!cancelled()', block)
             predicate = re.search(r'^        if: (.+)$', block, re.M).group(1)
-            for browsers, image, expected in [('chromium', '', True), ('', 'image@sha256:hash', True), ('', '', False)]:
+            for browser_required, run, expected in [('true', 'true', True), ('false', 'true', False),
+                                                    ('', 'true', False), ('true', 'false', False)]:
                 expression = predicate.replace('always()', 'True').replace('!cancelled()', 'True').replace('failure()', 'True')
-                for name, value in [('playwright-browsers', browsers), ('playwright-image', image)]:
-                    expression = expression.replace('steps.policy.outputs.' + name, repr(value))
+                expression = expression.replace('needs.plan.outputs.browser-required', repr(browser_required))
+                expression = expression.replace('needs.plan.outputs.run', repr(run))
                 expression = expression.replace('&&', ' and ').replace('||', ' or ')
                 self.assertEqual(eval(expression, {'__builtins__': {}}, {}), expected)
+
+    def test_frontend_browser_steps_require_selected_browser_environment(self):
+        source = (ROOT / '.github/workflows/frontend-check.yml').read_text()
+        blocks = {}
+        for name in ['安装 Playwright 浏览器', '在预装浏览器环境执行完整检查', '执行前端检查']:
+            blocks[name] = source.split('      - name: ' + name + '\n', 1)[1].split('      - name:', 1)[0]
+
+        def evaluate(name, **values):
+            predicate = re.search(r'^        if: (.+)$', blocks[name], re.M).group(1)
+            expression = predicate
+            for key, value in values.items():
+                expression = expression.replace('needs.plan.outputs.' + key, repr(value))
+                expression = expression.replace('steps.policy.outputs.' + key, repr(value))
+            expression = expression.replace('&&', ' and ').replace('||', ' or ')
+            return eval(expression, {'__builtins__': {}}, {})
+
+        for run in ['true', 'false']:
+            for browser_required in ['true', 'false']:
+                for image in ['', 'image@sha256:hash']:
+                    for browsers in ['', 'chromium']:
+                        values = {'run': run, 'browser-required': browser_required,
+                                  'playwright-image': image, 'playwright-browsers': browsers}
+                        running = run == 'true'
+                        browser_run = running and browser_required == 'true'
+                        self.assertEqual(evaluate('安装 Playwright 浏览器', **values),
+                                         browser_run and browsers != '' and image == '', values)
+                        self.assertEqual(evaluate('在预装浏览器环境执行完整检查', **values),
+                                         browser_run and image != '', values)
+                        self.assertEqual(evaluate('执行前端检查', **values),
+                                         running and (not browser_run or image == ''), values)
 
     def test_frontend_shard_concurrency_and_command_are_matrix_aware(self):
         source = (ROOT / '.github/workflows/frontend-check.yml').read_text()

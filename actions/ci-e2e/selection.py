@@ -196,23 +196,14 @@ def ci_only(files):
         'scripts/check_frontend_ci_policy.py', 'scripts/test_frontend_ci_policy.py') for path in files)
 
 
-def browser_required(event, repository, reliable, files):
-    # Normative documents still run static gates, but do not need a browser install.
-    def static_only(path):
-        return (path.startswith('.github/') or
-                path in ('scripts/check_frontend_ci_policy.py', 'scripts/test_frontend_ci_policy.py') or
-                (path.endswith('.md') and not path.startswith(('uniauth-vite/src/', 'uniauth-vite/public/'))) or
-                path == 'AGENTS.md')
-
-    return not (repository.casefold() == 'cuhksz-itso-dev/uniauth' and
-                event == 'pull_request' and reliable and files and all(map(static_only, files)))
-
-
 def selected_command(repository, reliable, files, tests, command, workspace):
     if repository.casefold() == 'cuhksz-itso-dev/uniauth':
         package = workspace / 'uniauth-vite/package.json'
         # Older branches have no CI mode; preserve their full command.
-        if reliable and package.is_file() and json.loads(package.read_text()).get('scripts', {}).get('check:ci') == 'node scripts/run-checks.mjs --ci':
+        if package.is_file() and json.loads(package.read_text()).get('scripts', {}).get('check:ci') == 'node scripts/run-checks.mjs --ci':
+            if not reliable:
+                # push/手动事件同样只跑静态与构建门禁，浏览器验收留在本地。
+                return 'pnpm run check:ci'
             if ci_only(files):
                 return "echo 'CI 入口已由前置配置契约和公共工作流语法检查验证。'"
             return ('UNIAUTH_CHECK_PATHS_JSON=' + shlex.quote(json.dumps(files)) +
@@ -280,9 +271,14 @@ def main():
         workers = config.get('core-workers', {}).get(os.environ['PROFILE'])
         if workers:
             command = re.sub(r'--workers=\d+', f'--workers={workers}', command)
-    ci_without_dependencies = reliable and repository.casefold() == 'cuhksz-itso-dev/uniauth' and ci_only(files) and command.startswith("echo 'CI 入口")
-    needs_browser = browser_required(os.environ['GITHUB_EVENT_NAME'], repository, reliable, files)
-    legacy_uniauth = repository.casefold() == 'cuhksz-itso-dev/uniauth' and not command.endswith('pnpm run check:ci')
+    uniauth = repository.casefold() == 'cuhksz-itso-dev/uniauth'
+    ci_without_dependencies = reliable and uniauth and ci_only(files) and command.startswith("echo 'CI 入口")
+    # check:ci 只执行静态与构建门禁，浏览器验收留在本地；不安装 Playwright 及其系统依赖。
+    uniauth_ci = uniauth and (command.endswith('pnpm run check:ci') or ci_without_dependencies)
+    # 浏览器环境只由集中配置（playwright-browsers/playwright-image）和最终命令决定，
+    # 不按变更路径猜测：静态/构建命令永远不安装浏览器。
+    browser_environment = os.environ.get('BROWSER_ENVIRONMENT') == 'true'
+    needs_browser = browser_environment and not uniauth_ci
     count = shard_count(lane, tests, int(os.environ.get('TEST_SHARDS') or '1'),
                         int(config.get('core-shards') or MAX_SHARDS))
     weights = shard_weights(repository, os.environ['PROFILE'], lane, count, config)
@@ -292,7 +288,7 @@ def main():
     delimiter = 'command_' + uuid4().hex
     with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
         output.write('dependencies-required=' + str(not ci_without_dependencies).lower() + '\n')
-        output.write('browser-required=' + str(not ci_without_dependencies and (needs_browser or legacy_uniauth)).lower() + '\n')
+        output.write('browser-required=' + str(needs_browser).lower() + '\n')
         output.write(f'command<<{delimiter}\n{command.rstrip()}\n{delimiter}\n')
         output.write('selection=' + {'targeted': 'selected'}.get(lane, lane) + '\n')
         output.write(f'shard-count={count}\n')

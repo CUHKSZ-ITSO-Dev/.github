@@ -16,6 +16,9 @@ inputs:
   test-shards:
     default: '1'
     description: 全量检查的分片数，定向检查由选择器按范围决定
+  browser-environment:
+    default: 'false'
+    description: 集中配置是否为本检查声明了浏览器执行环境（playwright-browsers 或 playwright-image）
 outputs:
   dependencies-required:
     description: 是否需要安装工具链与依赖
@@ -46,4 +49,5 @@ runs:
         FILES_JSON: ${{ inputs.files }}
         CHECK_COMMAND: ${{ inputs.command }}
         TEST_SHARDS: ${{ inputs.test-shards }}
+        BROWSER_ENVIRONMENT: ${{ inputs.browser-environment }}
       run: python3 "$GITHUB_ACTION_PATH/selection.py"
