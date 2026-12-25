@@ -128,7 +128,7 @@ class PolicyTest(unittest.TestCase):
                           {'postgres-image': 'postgres:18'}, self.policy)
         other = resolve('CUHKSZ-ITSO-Dev/open-platform', 'go-test', {}, self.policy)
         self.assertEqual(uniauth['postgres-image'], other['postgres-image'])
-        self.assertTrue(other['postgres-image'].startswith('postgres:18.6@sha256:'))
+        self.assertTrue(other['postgres-image'].startswith('postgres:18.7@sha256:'))
 
     def test_uniauth_lint_uses_the_checked_out_module_toolchain(self):
         result = resolve('CUHKSZ-ITSO-Dev/UniAuth', 'golangci-lint',
@@ -147,8 +147,8 @@ class PolicyTest(unittest.TestCase):
                           'changed-paths': 'never/**', 'ignored-paths': '**/*'}, self.policy)
         self.assertEqual(result['check-command'].strip(), 'pnpm run check')
         self.assertEqual(result['playwright-browsers'], 'chromium firefox')
-        self.assertEqual(result['node-version'], '26.10.0')
-        self.assertEqual(result['pnpm-version'], '12.8.1')
+        self.assertEqual(result['node-version'], '26.15.1')
+        self.assertEqual(result['pnpm-version'], '12.30.1')
         self.assertEqual(result['ignored-paths'], '')
         patterns = result['changed-paths'].splitlines()
         for changed in ['uniauth-vite/src/pages/Dashboard/index.tsx',
@@ -178,8 +178,8 @@ class PolicyTest(unittest.TestCase):
                               'ignored-paths': '**/*', 'skip-draft-pr': False,
                               'playwright-image': 'example.com/untrusted:latest'},
                              self.policy, profile)
-            self.assertEqual(result['node-version'], '24')
-            self.assertEqual(result['pnpm-version'], '12.2.1')
+            self.assertEqual(result['node-version'], '24.24.0')
+            self.assertEqual(result['pnpm-version'], '12.30.1')
             self.assertEqual(result['ignored-paths'], '**/*.md\n.github/workflows/**\n')
             self.assertEqual(result['always-run-paths'], '')
             self.assertTrue(result['skip-draft-pr'])
@@ -192,7 +192,7 @@ class PolicyTest(unittest.TestCase):
                 self.assertEqual(result['playwright-image'], '')
             else:
                 self.assertEqual(result['playwright-browsers'], profile)
-                self.assertRegex(result['playwright-image'], r'^mcr\.microsoft\.com/playwright:v1\.62\.1-noble@sha256:[0-9a-f]{64}$')
+                self.assertRegex(result['playwright-image'], r'^mcr\.microsoft\.com/playwright:v1\.66\.1-noble@sha256:[0-9a-f]{64}$')
                 self.assertEqual(result['check-command'].strip(),
                                  f'pnpm run test:e2e --browser={profile} --workers=2 --forbid-only --reporter=line,json')
 
@@ -240,7 +240,7 @@ class PolicyTest(unittest.TestCase):
             self.assertTrue(result['skip-draft-pr'])
             self.assertEqual(result['check-command'], command)
             self.assertEqual(result['sync-command'], 'uv sync --dev --frozen')
-            self.assertEqual(result['python-version'], '3.13')
+            self.assertEqual(result['python-version'], '3.14')
             self.assertIn('ENABLE_LLM=false', result['env-vars'])
 
     def test_unmanaged_python_callers_keep_their_scope(self):
@@ -287,13 +287,13 @@ class PolicyTest(unittest.TestCase):
                              {'working-directory': 'other', 'check-command': 'true',
                               'node-version': '20'}, self.policy, profile)
             self.assertEqual(result['working-directory'], directory)
-            self.assertEqual(result['node-version'], '22')
+            self.assertEqual(result['node-version'], '26.15.1')
             self.assertEqual(result['install-command'], 'npm ci')
             self.assertIn('PARCEL_WORKERS=0 npm run build', result['check-command'])
         lint = resolve('CUHKSZ-ITSO-Dev/Gateway', 'golangci-lint',
                        {'changed-paths': 'never/**', 'golangci-version': 'v1'}, self.policy)
         self.assertIn('.github/workflows/ci.yml', lint['changed-paths'])
-        self.assertEqual(lint['golangci-version'], 'v2.14.0')
+        self.assertEqual(lint['golangci-version'], 'v2.16.0')
 
     def test_modelrouter_profiles_by_invocation(self):
         for profile, directory, flags in [

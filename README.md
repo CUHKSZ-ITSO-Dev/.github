@@ -159,7 +159,7 @@ main 恢复。其他普通服务由 Dev Portal 创建持久发布记录并串行
 
 ## CI 运行环境与资源
 
-Go、静态检查、前端、迁移和 PR 规范工作流统一维护稳定工具版本，当前为 Go 1.27.2、Node 26.11.1、pnpm 12.10.1、golangci-lint 2.14.0、migrate 4.20.1。检查临时数据库默认使用固定 digest 的 PostgreSQL 18.6 / SQL Server 2025。UniAuth 与 open-platform 的 Go 测试统一使用 PostgreSQL 18.6；旧 UniAuth PostgreSQL 17 例外对应的 GoFrame 驱动问题已在业务主分支升级中修复。版本兼容回归和业务测试失败分别记录，不通过降级数据库掩盖失败。
+Go、静态检查、前端、迁移和 PR 规范工作流统一维护稳定工具版本，当前为 Go 1.27.5、Node 26.15.1、pnpm 12.30.1、golangci-lint 2.16.0、migrate 4.20.1。检查临时数据库默认使用固定 digest 的 PostgreSQL 18.7 / SQL Server 2025。UniAuth 与 open-platform 的 Go 测试统一使用 PostgreSQL 18.7；旧 UniAuth PostgreSQL 17 例外对应的 GoFrame 驱动问题已在业务主分支升级中修复。版本兼容回归和业务测试失败分别记录，不通过降级数据库掩盖失败。
 
 各检查按路径和草稿策略选择执行，race、迁移契约及检查命令保留。Go 编译并发对应托管 runner 实际 CPU 数量；`clean-unused-sdks` 默认开启，但仅在缓存恢复后磁盘不足时，依次清理不使用的 .NET、GHC、Android SDK，达到目标余量立即停止。`Chat`、`open-platform` 与未单独配置磁盘目标的调用方保留默认 20 GiB 目标；`UniAuth` 按已完成检查的实测峰值使用 8 GiB。需要保留这些 SDK 的调用方须在集中配置中或未登记调用的参数里显式设为 false。
 
@@ -182,7 +182,7 @@ UI 的三个浏览器在 PR 上按下文的已核验映射选择用例；未映�
 
 浏览器环境由集中配置的 `playwright-image` 指定带 digest 的官方 Playwright noble 镜像，预装浏览器和系统依赖；Lint 及其他仓库默认保持 runner 原生执行。容器复用 runner 已安装的 Node、pnpm 和工作区依赖，不另装一套工具，不挂载凭据，使用独立 HOME；镜像与项目实际 `@playwright/test` 版本不匹配时直接失败，升级依赖时同步更新本仓库的镜像版本和 digest。UI 浏览器默认使用两个 worker，核心车道及复用核心分片配置的定向回归组中 WebKit 使用一个。保持禁止 focused tests 和原有重试设置；用例选择不改变浏览器覆盖。
 
-UI 全量 E2E 每引擎两片，核心车道与复用核心分片配置的定向回归组四片，普通定向车道按用例文件数量选择一片或两片。工作流在命令尾部追加 `--shard`。全量前半段集中了慢速手册用例，因此只对全量双片设置 `PWTEST_SHARD_WEIGHTS=3:5`，把切分点从 50% 前移到约 37.5%。该变量是 Playwright 1.62.1 的内部实现。升级镜像或用例分布变化时，在同一 UI 提交上分别用三个浏览器执行 `--list --reporter=json`，核对加权两片的用例 ID 无交集、并集等于未分片清单，再比较两片实际耗时和失败重试。删除 `actions/ci-e2e/ui.json` 的 `full-shard-weights` 或改变全量片数即可恢复等分。核心、定向、Lint 和其他仓库不使用该权重。
+UI 全量 E2E 每引擎两片，核心车道与复用核心分片配置的定向回归组四片，普通定向车道按用例文件数量选择一片或两片。工作流在命令尾部追加 `--shard`。全量前半段集中了慢速手册用例，因此只对全量双片设置 `PWTEST_SHARD_WEIGHTS=3:5`，把切分点从 50% 前移到约 37.5%。该变量是 Playwright 1.66.1 的内部实现。升级镜像或用例分布变化时，在同一 UI 提交上分别用三个浏览器执行 `--list --reporter=json`，核对加权两片的用例 ID 无交集、并集等于未分片清单，再比较两片实际耗时和失败重试。删除 `actions/ci-e2e/ui.json` 的 `full-shard-weights` 或改变全量片数即可恢复等分。核心、定向、Lint 和其他仓库不使用该权重。
 
 分片并发组包含 `matrix.index`，并行分片互不取消，矩阵收缩时旧运行的多余分片可能继续空跑，属已接受的少量浪费。每个分片校验 JSON 报告非空，空执行不能视为通过。测试 JSON 报告与环境耗时保留七天；完整 trace、HTML 报告等失败证据仅在检查失败时上传并保留七天，成功运行不再保存大体积制品。
 

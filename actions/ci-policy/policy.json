@@ -2,7 +2,7 @@
   "defaults": {
     "go-test": {
       "working-directory": ".",
-      "go-version": "1.27.2",
+      "go-version": "1.27.5",
       "go-version-file": "",
       "cache-dependency-path": "**/go.sum",
       "changed-paths": "**/*.go\n**/go.mod\n**/go.sum\ngo.work\ngo.work.sum\n**/testdata/**\n",
@@ -17,7 +17,7 @@
       "prepare-command": "",
       "clean-unused-sdks": true,
       "skip-draft-pr": true,
-      "postgres-image": "postgres:18.6@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336",
+      "postgres-image": "postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579",
       "sqlserver-image": "mcr.microsoft.com/mssql/server:2025-latest@sha256:2b5b581621126574f3d1f75e78d3eebe8d05aedb59ad0cfdf9aa42cb0634d726",
       "test-selection": false,
       "test-selection-on-push": false,
@@ -28,10 +28,10 @@
     },
     "golangci-lint": {
       "working-directory": ".",
-      "go-version": "1.27.2",
+      "go-version": "1.27.5",
       "go-version-file": "",
       "cache-dependency-path": "",
-      "golangci-version": "v2.14.0",
+      "golangci-version": "v2.16.0",
       "analysis-timeout": "10m",
       "changed-paths": "**/*.go\ngo.mod\n**/go.mod\ngo.sum\n**/go.sum\n.golangci.yml\n**/.golangci.yml\n.golangci.yaml\n**/.golangci.yaml\n",
       "lfs-include": "",
@@ -42,8 +42,8 @@
     },
     "frontend-check": {
       "working-directory": ".",
-      "node-version": "26.11.1",
-      "pnpm-version": "12.10.1",
+      "node-version": "26.15.1",
+      "pnpm-version": "12.30.1",
       "package-manager": "pnpm",
       "cache-dependency-path": "**/pnpm-lock.yaml",
       "changed-paths": "**/*\n",
@@ -63,7 +63,7 @@
       "working-directory": ".",
       "migration-dir": "",
       "migration-path-pattern": "",
-      "go-version": "1.27.2",
+      "go-version": "1.27.5",
       "go-version-file": "",
       "go-cache-dependency-path": "",
       "migration-tags": "postgres",
@@ -131,8 +131,8 @@
       "env-vars": ""
     },
     "helm-check": {
-      "helm-version": "v4.3.0",
-      "python-version": "3.13",
+      "helm-version": "v4.3.3",
+      "python-version": "3.14",
       "install-command": "python -m pip install --disable-pip-version-check -r requirements-ci.txt",
       "changed-paths": "**/*\n",
       "skip-draft-pr": false,
@@ -152,7 +152,7 @@
         "migration-dir": "manifest/sql/mssql",
         "migration-path-pattern": "^(manifest/sql/mssql/|internal/service/migration/|internal/cmd/migrate_cmd\\.go$|main\\.go$|go\\.mod$|go\\.sum$|scripts/check_migrations\\.sh$|scripts/assert_mssql_schema\\.sql$)",
         "migration-tags": "sqlserver",
-        "migrate-version": "v4.19.1",
+        "migrate-version": "v4.20.1",
         "go-version-file": "go.mod",
         "go-cache-dependency-path": "go.sum",
         "app-database-name": "chat_migration_app_check",
@@ -182,8 +182,8 @@
     "CUHKSZ-ITSO-Dev/UniAuth": {
       "frontend-check": {
         "working-directory": "uniauth-vite",
-        "node-version": "26.10.0",
-        "pnpm-version": "12.8.1",
+        "node-version": "26.15.1",
+        "pnpm-version": "12.30.1",
         "cache-dependency-path": "uniauth-vite/pnpm-lock.yaml",
         "changed-paths": "uniauth-vite/**\ndocs/规范/前端/**\ndocs/规范/manifest.json\ndocs/维护手册.md\nAGENTS.md\n.github/workflows/ci.yml\n.github/frontend-check-contract.json\nscripts/check_frontend_ci_policy.py\nscripts/test_frontend_ci_policy.py\n",
         "check-command": "pnpm run check\n",
@@ -255,8 +255,8 @@
         "migration-dir": "manifest/sql/postgres",
         "migration-path-pattern": "^(manifest/sql/postgres/|internal/service/migration/|internal/cmd/|main\\.go$|manifest/config/config\\.yaml$|go\\.mod$|go\\.sum$|\\.gitattributes$|scripts/check_migrations\\.sh$|scripts/assert_postgres_schema\\.sql$)",
         "migration-tags": "postgres",
-        "migrate-version": "v4.19.0",
-        "go-version": "1.26",
+        "migrate-version": "v4.20.1",
+        "go-version": "1.27.5",
         "lfs-include": "lib/linux-amd64/*,internal/service/tokencount/assets/**",
         "check-git-attrs": true,
         "migration-embed-file": "manifest/sql/postgres/migrations.go",
@@ -276,8 +276,8 @@
     },
     "CUHKSZ-ITSO-Dev/UI": {
       "frontend-check": {
-        "node-version": "24",
-        "pnpm-version": "12.2.1",
+        "node-version": "24.24.0",
+        "pnpm-version": "12.30.1",
         "ignored-paths": "**/*.md\n.github/workflows/**\n",
         "always-run-paths": "",
         "predicate-quantifier": "every",
@@ -314,19 +314,19 @@
           "firefox": "firefox",
           "webkit": "webkit"
         },
-        "playwright-image": "mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e"
+        "playwright-image": "mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199"
       }
     },
     "CUHKSZ-ITSO-Dev/doc-intelligence": {
       "python-uv-check": {
-        "python-version": "3.13",
+        "python-version": "3.14",
         "sync-command": "uv sync --dev --frozen",
         "env-vars": "ENABLE_LLM=false\nOTEL_ENABLED=false\n",
         "check-command": "uv run pytest -q -m unit",
         "changed-paths": "app/**\nparser/**\nprotos/**\ntests/**\npyproject.toml\nuv.lock\n.python-version\nconftest.py\npytest.ini\nruff.toml\n.ruff.toml\nsetup.cfg\n**/*.py\n**/*.proto\n.env\n.coveragerc\n.github/workflows/ci.yml\n"
       },
       "python-uv-redis-rabbitmq-check": {
-        "python-version": "3.13",
+        "python-version": "3.14",
         "sync-command": "uv sync --dev --frozen",
         "env-vars": "ENABLE_LLM=false\nOTEL_ENABLED=false\nREDIS_URL=redis://localhost:6379\nRABBITMQ_URL=amqp://guest:guest@localhost:5672/\n",
         "check-command": "uv run pytest -q -m \"integration and not slow\"",
@@ -409,7 +409,7 @@
         "profiles": {
           "login-page": {
             "working-directory": "resource/template/login-page",
-            "node-version": "22",
+            "node-version": "26.15.1",
             "package-manager": "npm",
             "cache-dependency-path": "resource/template/login-page/package-lock.json",
             "changed-paths": "resource/template/login-page/**\ninternal/service/auth/login/**\n.github/workflows/frontend.yml\n",
@@ -418,7 +418,7 @@
           },
           "login-legacy": {
             "working-directory": "resource/template/login-legacy",
-            "node-version": "22",
+            "node-version": "26.15.1",
             "package-manager": "npm",
             "cache-dependency-path": "resource/template/login-legacy/package-lock.json",
             "changed-paths": "resource/template/login-legacy/**\ninternal/service/auth/login-legacy/**\n.github/workflows/frontend.yml\n",
