@@ -55,7 +55,8 @@ class SelectionTest(unittest.TestCase):
         manual = set(self.config['groups'][1]['tests'])
         # 手册正文与手册代码变更:定向手册车道 + 冒烟
         for path in ['content/manual/zh-CN/02-chat/01-confirm-card.md', 'src/manual/parse.ts',
-                     'content/open-platform/en/01-intro.md', 'content/resources/zh-CN/01-models.md']:
+                     'content/open-platform/en/01-intro.md', 'content/resources/zh-CN/01-models.md',
+                     'playwright/helpers/manualDocs.ts']:
             selected, _, lane = self.select_full([path])
             self.assertEqual(lane, 'targeted', path)
             self.assertEqual(set(selected), {*self.config['smoke'], *manual}, path)

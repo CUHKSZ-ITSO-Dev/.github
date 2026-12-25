@@ -28,6 +28,7 @@
         "content/manual/",
         "content/open-platform/",
         "content/resources/",
+        "playwright/helpers/manualDocs.ts",
         "src/manual/"
       ],
       "tests": [
