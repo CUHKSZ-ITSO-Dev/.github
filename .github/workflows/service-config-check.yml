@@ -2,6 +2,9 @@ name: Config
 
 on:
   workflow_call:
+    secrets:
+      CONFIG_SCHEMA_TOKEN:
+        required: true
 
 permissions:
   contents: read
@@ -15,11 +18,21 @@ jobs:
       group: shared-config-${{ github.event.pull_request.number || github.ref }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     steps:
-      - name: Checkout
+      - name: Checkout Config
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
+      - name: Checkout 业务仓库 main 配置契约
+        uses: actions/checkout@v7
+        with:
+          repository: CUHKSZ-ITSO-Dev/UniAuth
+          ref: main
+          path: .business/UniAuth
+          token: ${{ secrets.CONFIG_SCHEMA_TOKEN }}
           persist-credentials: false
       - name: 安装配置校验依赖
         run: python3 -m pip install --user -q pyyaml
       - name: 校验服务配置
         uses: CUHKSZ-ITSO-Dev/.github/actions/service-config-check@main
+        with:
+          business-schema-file: .business/UniAuth/uniauth-gf/config-schema.json

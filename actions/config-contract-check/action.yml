@@ -7,6 +7,10 @@ inputs:
   source-root:
     description: 扫描配置读取的 Go 源码根目录
     required: true
+  schema-file:
+    description: 已提交到业务仓库的 config-schema.json（用于校验生成物未过期）
+    required: false
+    default: ""
 runs:
   using: composite
   steps:
@@ -15,9 +19,20 @@ runs:
       env:
         WORKING_DIRECTORY: ${{ inputs.working-directory }}
         SOURCE_ROOT: ${{ inputs.source-root }}
+        SCHEMA_FILE: ${{ inputs.schema-file }}
         ACTION_PATH: ${{ github.action_path }}
       run: |
         set -euo pipefail
         contract_file="$RUNNER_TEMP/config-contract.json"
         (cd "$WORKING_DIRECTORY" && go run ./cmd/config-schema) > "$contract_file"
+        if [ -n "$SCHEMA_FILE" ]; then
+          python3 - "$contract_file" "$SCHEMA_FILE" <<'PY'
+        import json, sys
+        generated = json.load(open(sys.argv[1], encoding='utf-8'))
+        committed = json.load(open(sys.argv[2], encoding='utf-8'))
+        if generated != committed:
+            print(f"::error::{sys.argv[2]} 已过期；请运行 go run ./cmd/config-schema > {sys.argv[2]}")
+            raise SystemExit(1)
+        PY
+        fi
         GO111MODULE=off go run "$ACTION_PATH/scan.go" --contract "$contract_file" --source-root "$SOURCE_ROOT"

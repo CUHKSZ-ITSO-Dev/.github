@@ -11,6 +11,10 @@ on:
         required: false
         type: string
         default: "."
+      schema-file:
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -35,3 +39,4 @@ jobs:
         with:
           working-directory: ${{ inputs.working-directory }}
           source-root: ${{ inputs.source-root }}
+          schema-file: ${{ inputs.schema-file }}

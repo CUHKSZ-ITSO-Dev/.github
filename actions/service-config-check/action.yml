@@ -1,8 +1,15 @@
 name: 服务配置校验
 description: 校验 Config 仓库服务配置的 schema、默认值与环境覆盖
+inputs:
+  business-schema-file:
+    description: 业务仓库的 config-schema.json；提供时校验 tunable 字段与类型一致
+    required: false
+    default: ""
 runs:
   using: composite
   steps:
     - name: 校验服务配置
       shell: bash
+      env:
+        BUSINESS_SCHEMA_FILE: ${{ inputs.business-schema-file }}
       run: python3 "$GITHUB_ACTION_PATH/check.py"
