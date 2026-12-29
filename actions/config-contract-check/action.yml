@@ -7,8 +7,12 @@ inputs:
   source-root:
     description: 扫描配置读取的 Go 源码根目录
     required: true
-  schema-file:
-    description: 已提交到业务仓库的 config-schema.json（用于校验生成物未过期）
+  contract-out:
+    description: 可选：把实时生成的配置契约 JSON 写入该路径，供 Config 仓库校验使用
+    required: false
+    default: ""
+  contract-package:
+    description: 业务模块中配置契约的 Go 导入路径，缺省为 <module>/internal/configcontract
     required: false
     default: ""
 runs:
@@ -19,20 +23,27 @@ runs:
       env:
         WORKING_DIRECTORY: ${{ inputs.working-directory }}
         SOURCE_ROOT: ${{ inputs.source-root }}
-        SCHEMA_FILE: ${{ inputs.schema-file }}
+        CONTRACT_OUT: ${{ inputs.contract-out }}
+        CONTRACT_PACKAGE: ${{ inputs.contract-package }}
         ACTION_PATH: ${{ github.action_path }}
       run: |
         set -euo pipefail
         contract_file="$RUNNER_TEMP/config-contract.json"
-        (cd "$WORKING_DIRECTORY" && go run ./cmd/config-schema) > "$contract_file"
-        if [ -n "$SCHEMA_FILE" ]; then
-          python3 - "$contract_file" "$SCHEMA_FILE" <<'PY'
-        import json, sys
-        generated = json.load(open(sys.argv[1], encoding='utf-8'))
-        committed = json.load(open(sys.argv[2], encoding='utf-8'))
-        if generated != committed:
-            print(f"::error::{sys.argv[2]} 已过期；请运行 go run ./cmd/config-schema > {sys.argv[2]}")
-            raise SystemExit(1)
-        PY
+        module_path="$(awk '$1 == "module" { print $2; exit }' "$WORKING_DIRECTORY/go.mod")"
+        if [ -z "$module_path" ]; then
+          echo "::error::无法从 $WORKING_DIRECTORY/go.mod 读取 module 路径"
+          exit 1
+        fi
+        if [ -z "$CONTRACT_PACKAGE" ]; then
+          CONTRACT_PACKAGE="${module_path}/internal/configcontract"
+        fi
+        tmpdir="$(mktemp -d "$WORKING_DIRECTORY/.config-contract-XXXXXX")"
+        trap 'rm -rf "$tmpdir"' EXIT
+        sed "s#__CONTRACT_PACKAGE__#${CONTRACT_PACKAGE}#g" "$ACTION_PATH/schema_main.go" > "$tmpdir/main.go"
+        rel_tmp="$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "$tmpdir" "$WORKING_DIRECTORY")"
+        (cd "$WORKING_DIRECTORY" && go run "./$rel_tmp") > "$contract_file"
+        if [ -n "$CONTRACT_OUT" ]; then
+          mkdir -p "$(dirname "$CONTRACT_OUT")"
+          cp "$contract_file" "$CONTRACT_OUT"
         fi
         GO111MODULE=off go run "$ACTION_PATH/scan.go" --contract "$contract_file" --source-root "$SOURCE_ROOT"
