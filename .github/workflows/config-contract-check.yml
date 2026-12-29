@@ -1,0 +1,37 @@
+name: Config Contract
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        required: false
+        type: string
+        default: "."
+      source-root:
+        required: false
+        type: string
+        default: "."
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: 安装 Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: ${{ inputs.working-directory }}/go.mod
+          cache: false
+      - name: 校验配置契约
+        uses: CUHKSZ-ITSO-Dev/.github/actions/config-contract-check@main
+        with:
+          working-directory: ${{ inputs.working-directory }}
+          source-root: ${{ inputs.source-root }}

@@ -139,5 +139,11 @@
     "jobs": {
       "check": "Check"
     }
+  },
+  ".github/workflows/config-contract-check.yml": {
+    "name": "Config Contract",
+    "jobs": {
+      "check": "Check"
+    }
   }
 }

@@ -1,0 +1,23 @@
+name: 配置契约校验
+description: 校验业务仓库配置契约元数据，并确认代码读取的配置键均已声明
+inputs:
+  working-directory:
+    description: 业务 Go 模块目录（包含 cmd/config-schema 与 go.mod）
+    required: true
+  source-root:
+    description: 扫描配置读取的 Go 源码根目录
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: 校验配置契约与代码读取
+      shell: bash
+      env:
+        WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        SOURCE_ROOT: ${{ inputs.source-root }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        contract_file="$RUNNER_TEMP/config-contract.json"
+        (cd "$WORKING_DIRECTORY" && go run ./cmd/config-schema) > "$contract_file"
+        GO111MODULE=off go run "$ACTION_PATH/scan.go" --contract "$contract_file" --source-root "$SOURCE_ROOT"
