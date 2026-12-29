@@ -2,6 +2,8 @@
 """Validate Config repository service configuration against its schema."""
 from __future__ import annotations
 
+import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -75,6 +77,31 @@ def check_sensitive(path: str) -> None:
             fail(f"非敏感配置不能包含敏感字段: {path}")
 
 
+def validate_business_contract(directory: Path, fields: dict[str, str]) -> None:
+    if directory.name != "uniauth":
+        return
+    schema_file = os.environ.get("BUSINESS_SCHEMA_FILE", "").strip()
+    if not schema_file:
+        return
+    path = Path(schema_file)
+    try:
+        contract = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        fail(f"读取业务配置契约 {path} 失败: {exc}")
+    if contract.get("schemaVersion") != 1 or not isinstance(contract.get("fields"), list):
+        fail(f"业务配置契约格式非法: {path}")
+    tunable = {
+        item["path"]: item["type"]
+        for item in contract["fields"]
+        if item.get("tunable") is True and item.get("secret") is not True
+    }
+    if tunable != fields:
+        missing = sorted(set(tunable) - set(fields))
+        extra = sorted(set(fields) - set(tunable))
+        mismatched = sorted(path for path in set(tunable) & set(fields) if tunable[path] != fields[path])
+        fail(f"Config schema 与业务契约不一致: missing={missing} extra={extra} type_mismatch={mismatched}")
+
+
 def validate_service(directory: Path) -> None:
     schema_path = directory / "schema.yaml"
     defaults_path = directory / "defaults.yaml"
@@ -102,6 +129,8 @@ def validate_service(directory: Path) -> None:
             fail(f"{schema_path}: 字段类型非法: {path}")
         check_sensitive(path)
         fields[path] = expected
+
+    validate_business_contract(directory, fields)
 
     values_key = schema_doc.get("valuesKey", directory.name)
     defaults_doc = load_mapping(defaults_path)
