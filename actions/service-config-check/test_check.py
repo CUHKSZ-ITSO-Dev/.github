@@ -41,6 +41,18 @@ class CheckTest(unittest.TestCase):
             finally:
                 os.chdir(old)
 
+    def test_snake_case_field_name_is_allowed(self):
+        files = {
+            "schema.yaml": {
+                "schemaVersion": 1,
+                "fields": {"max_pdf_pages": "integer"},
+            },
+            "defaults.yaml": {"uniauth": {"config": {"max_pdf_pages": 10}}},
+            "uat.yaml": {"uniauth": {"config": {}}},
+            "prod.yaml": {"uniauth": {"config": {}}},
+        }
+        self.assertEqual(self.run_check(files), 0)
+
     def test_valid_config_passes(self):
         self.assertEqual(self.run_check(VALID), 0)
 
