@@ -81,8 +81,7 @@
    不是发布前置条件。
 5. `workflow_dispatch` 手动补构建只允许作用于 draft Release。Release 已 published 时明确失败：
    已有 manifest 时拒绝覆盖；缺少 manifest 时提示不可变限制并给出走新 tag draft 流程的操作方式。
-6. 带 `config/app` 的服务，`release-manifest.json` 包含镜像 digest、commit、迁移清单和配置快照
-   （schema/defaults/environments/sha256），禁止包含 `features`；配置快照只来自固定提交的 `config/app`。
+6. `release-manifest.json` 只包含镜像 digest、commit、迁移清单与发布元数据；配置由 Config 仓库和 OpenBao/ExternalSecret 独立管理。
 
 ## 权限消费清单
 

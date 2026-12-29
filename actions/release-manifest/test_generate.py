@@ -78,79 +78,8 @@ class ReleaseManifestActionTest(unittest.TestCase):
         with mock.patch.object(manifest, "github_get", side_effect=[None, releases]):
             self.assertEqual(manifest.lookup_rollback("owner/repo", "v1.26.0", "token"), "v1.25.0")
 
-    def _config_files(self):
-        return {
-            "config/app/schema.yaml": (
-                "schemaVersion: 1\n"
-                "fields:\n"
-                "  server.port:\n"
-                "    type: integer\n"
-                "  logger.stdout:\n"
-                "    type: boolean\n"
-            ),
-            "config/app/defaults.yaml": "server:\n  port: 8000\nlogger:\n  stdout: true\n",
-            "config/app/environments/dev.yaml": "server:\n  port: 8001\n",
-            "config/app/environments/uat.yaml": "logger:\n  stdout: false\n",
-            "config/app/environments/prod.yaml": "{}\n",
-        }
-
-    def test_config_contract_resolves_defaults_and_environment_overrides(self):
-        commit = self.commit(self._config_files())
-        config = manifest.read_config_contract(self.repo, commit)
-        self.assertEqual(config["root"], "config/app")
-        self.assertEqual(config["environments"]["dev"]["server"]["port"], 8001)
-        self.assertTrue(config["environments"]["dev"]["logger"]["stdout"])
-        self.assertFalse(config["environments"]["uat"]["logger"]["stdout"])
-        self.assertEqual(config["environments"]["prod"]["server"]["port"], 8000)
-        self.assertEqual(len(config["sha256"]), 64)
-
-    def test_config_contract_rejects_unknown_field(self):
-        files = self._config_files()
-        files["config/app/environments/uat.yaml"] = "unknown:\n  key: true\n"
-        commit = self.commit(files)
-        with self.assertRaises(SystemExit):
-            manifest.read_config_contract(self.repo, commit)
-
-    def test_feature_flag_config_directory_is_rejected(self):
-        commit = self.commit({"config/features/flags.yaml": "alpha: true\n"})
-        with self.assertRaises(SystemExit):
-            manifest.reject_feature_flag_config(self.repo, commit)
-
-    def test_feature_flag_config_absent_is_allowed(self):
-        commit = self.commit({"config/app/schema.yaml": "schemaVersion: 1\n"})
-        manifest.reject_feature_flag_config(self.repo, commit)
-
-    def test_config_contract_rejects_config_app_without_schema(self):
-        commit = self.commit({"config/app/defaults.yaml": "server:\n  port: 8000\n"})
-        with self.assertRaises(SystemExit):
-            manifest.read_config_contract(self.repo, commit)
-
-    def test_config_contract_rejects_secret_field(self):
-        files = self._config_files()
-        files["config/app/schema.yaml"] = (
-            "schemaVersion: 1\n"
-            "fields:\n"
-            "  database.default.link:\n"
-            "    type: string\n"
-            "    secret: true\n"
-        )
-        commit = self.commit(files)
-        with self.assertRaises(SystemExit):
-            manifest.read_config_contract(self.repo, commit)
-
-    def test_validate_manifest_allows_absent_config(self):
-        manifest.validate_manifest({"service": "ui", "version": "v1.2.3"})
-
-    def test_validate_manifest_rejects_features(self):
-        with self.assertRaises(SystemExit):
-            manifest.validate_manifest({"features": {"alpha": True}})
-
-    def test_validate_manifest_requires_complete_config_contract(self):
-        with self.assertRaises(SystemExit):
-            manifest.validate_manifest({"config": {"schema": {}, "defaults": {}}})
-
-    def test_main_writes_config_contract_without_features(self):
-        commit = self.commit(self._config_files())
+    def test_main_writes_manifest_without_legacy_config(self):
+        commit = self.commit({"README.md": "test\n"})
         output = self.repo / "out" / "release-manifest.json"
         output.parent.mkdir()
         digest = "sha256:" + "a" * 64
@@ -180,11 +109,7 @@ class ReleaseManifestActionTest(unittest.TestCase):
         self.assertEqual(data["images"]["chat-go"]["digest"], digest)
         self.assertNotIn("features", data)
         self.assertNotIn("tarkRequirement", data)
-        config = data["config"]
-        for key in ("schema", "defaults", "environments", "sha256"):
-            self.assertIn(key, config)
-        self.assertEqual(set(config["environments"]), {"dev", "uat", "prod"})
-        self.assertEqual(len(config["sha256"]), 64)
+        self.assertNotIn("config", data)
 
 
 if __name__ == "__main__":

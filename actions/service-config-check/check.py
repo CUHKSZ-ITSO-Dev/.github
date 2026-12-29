@@ -11,7 +11,7 @@ from pathlib import Path
 import yaml
 
 TYPES = {"string": str, "integer": int, "number": (int, float), "boolean": bool, "list": list}
-NAME = re.compile(r"^[a-z][a-zA-Z0-9]*$")
+NAME = re.compile(r"^[a-z][a-zA-Z0-9_]*$")
 SENSITIVE = {"password", "secret", "token", "apikey", "privatekey", "credential", "account"}
 
 
