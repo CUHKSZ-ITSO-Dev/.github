@@ -56,6 +56,7 @@ jobs:
           python3 -m unittest discover -s actions/release-lifecycle
           python3 -m unittest discover -s actions/permission-manifest
           python3 -m unittest discover -s actions/check-workflows
+          python3 -m unittest discover -s actions/service-config-check
       - name: 准备提交信息与工作流列表
         run: |
           python3 <<'PY'

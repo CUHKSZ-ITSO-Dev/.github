@@ -1,0 +1,8 @@
+name: 服务配置校验
+description: 校验 Config 仓库服务配置的 schema、默认值与环境覆盖
+runs:
+  using: composite
+  steps:
+    - name: 校验服务配置
+      shell: bash
+      run: python3 "$GITHUB_ACTION_PATH/check.py"

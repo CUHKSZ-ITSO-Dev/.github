@@ -133,5 +133,11 @@
     "jobs": {
       "check": "Check"
     }
+  },
+  ".github/workflows/service-config-check.yml": {
+    "name": "Config",
+    "jobs": {
+      "check": "Check"
+    }
   }
 }
