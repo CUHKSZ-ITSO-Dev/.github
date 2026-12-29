@@ -1,0 +1,25 @@
+name: Config
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    concurrency:
+      group: shared-config-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: 安装配置校验依赖
+        run: python3 -m pip install --user -q pyyaml
+      - name: 校验服务配置
+        uses: CUHKSZ-ITSO-Dev/.github/actions/service-config-check@main
